@@ -153,6 +153,8 @@ export function createSiltAreaTool() {
   let suspended = false;
   let result = null;
   let runId = 0;
+  /** 3D column scale for a predicted month draped on its nearest observed raster. */
+  let displayScale = 1;
 
   function emit(extra = {}) {
     document.dispatchEvent(new CustomEvent("silt-analysis-change", { detail: { ...snapshot(), ...extra } }));
@@ -288,7 +290,7 @@ export function createSiltAreaTool() {
         if (alpha >= 195) {
           const clsIdx = Math.round((alpha - 200) / 10);
           if (clsIdx >= 0 && clsIdx <= 3) {
-            severity = SILT_COLUMN_FILL[clsIdx];
+            severity = SILT_COLUMN_FILL[clsIdx] * displayScale;
             col = colors[clsIdx];
             valid[k] = 1;
           }
@@ -510,10 +512,34 @@ export function createSiltAreaTool() {
     }
   }
 
-  function setPeriod(periodId) {
+  /**
+   * @param {string} periodId  raster month to drape (YYYY-MM)
+   * @param {{ scale?: number }} [opts]  thickness scale for PREDICTED / MODELLED months
+   *   (selected month's thickness ÷ the draped observed month's thickness)
+   */
+  function setPeriod(periodId, opts = {}) {
     if (!active || points.length < MAX_POINTS || !periodId) return snapshot();
-    if (result?.source?.classPeriod === periodId) return snapshot();
+    const scale = Math.min(3, Math.max(0.2, Number(opts.scale) || 1));
+    const scaleChanged = Math.abs(scale - displayScale) > 1e-3;
+    displayScale = scale;
+    if (result?.source?.classPeriod === periodId) {
+      if (scaleChanged && result.clip) {
+        clearOverlay();
+        drawOutline(result.ring, true);
+        buildOverlay(result.clip);
+        if (result.hotspots?.length) buildHotspots(result.hotspots);
+      }
+      return snapshot();
+    }
     void runAnalysis({ periodId, keepCamera: true, quiet: true });
+    return snapshot();
+  }
+
+  /** Re-draw a saved area (silt Areas A–D) and analyse it. */
+  function loadPoints(list) {
+    if (!active || suspended || !Array.isArray(list) || list.length < MAX_POINTS) return snapshot();
+    reset({ silent: true });
+    for (const p of list.slice(0, MAX_POINTS)) addPoint(p.x, p.z);
     return snapshot();
   }
 
@@ -549,6 +575,7 @@ export function createSiltAreaTool() {
     runId++;
     points = [];
     result = null;
+    displayScale = 1;
     for (const m of markers) m.visible = false;
     for (const l of labels) l.visible = false;
     edge.visible = false;
@@ -692,6 +719,7 @@ export function createSiltAreaTool() {
     setActive,
     addPoint,
     setPeriod,
+    loadPoints,
     reset: () => reset(),
     pickHotspot, pickVolume,
     selectHotspot,

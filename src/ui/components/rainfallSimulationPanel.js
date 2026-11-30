@@ -142,6 +142,10 @@ export function mountRainfallSimulationPanel(root) {
   `;
 
   const el = (sel) => panel.querySelector(sel);
+  // Tiles that start without a value stay hidden until the simulation produces one.
+  panel.querySelectorAll(".rainfall-metric strong[data-m]").forEach((node) => {
+    if (node.textContent.trim() === "N/A") node.closest(".rainfall-metric").style.display = "none";
+  });
   const depthInput = el('[data-el="depth"]');
   const durInput = el('[data-el="dur"]');
   const chartCanvas = el('[data-el="chart"]');
@@ -218,8 +222,13 @@ export function mountRainfallSimulationPanel(root) {
   function setMetric(key, text, na = false) {
     const node = el(`[data-m="${key}"]`);
     if (!node) return;
+    const missing = !!na || text === "N/A";
     node.textContent = text;
-    node.classList.toggle("is-na", !!na);
+    node.classList.toggle("is-na", missing);
+    // River Response: a tile with no value is hidden; it reappears (and updates every
+    // simulation tick) as soon as the model produces a value.
+    const tile = node.closest(".rainfall-metric");
+    if (tile) tile.style.display = missing ? "none" : "";
   }
 
   function fmtVol(n) {
@@ -263,30 +272,30 @@ export function mountRainfallSimulationPanel(root) {
     setMetric("ScenQ", Number.isFinite(fill?.scenarioQ) ? `${fill.scenarioQ.toFixed(1)} m³/s` : Number.isFinite(sourceQ) ? `${(sourceQ + (view.dischargeDeltaM3s || 0)).toFixed(1)} m³/s` : "N/A");
     setMetric("Runoff", Number.isFinite(runoffQ) ? `${runoffQ.toFixed(1)} m³/s` : "0.0 m³/s");
     setMetric("CombQ", Number.isFinite(combinedQ) ? `${combinedQ.toFixed(1)} m³/s` : "N/A", !Number.isFinite(combinedQ));
-    setMetric("dStage", `${rise >= 0 ? "+" : ""}${Number(rise).toFixed(3)} m · MODELLED`);
+    setMetric("dStage", `${rise >= 0 ? "+" : ""}${Number(rise).toFixed(3)} m`);
     setMetric("Stage", Number.isFinite(stage) ? `${stage.toFixed(2)} m rel` : "N/A", !Number.isFinite(stage));
 
     const volX = fill?.volumeRiverM3 ?? view.volumeExtraM3;
     const aff = fill?.affectedKm ?? view.affectedLengthKm;
-    setMetric("VolExtra", volX != null ? `${fmtVol(volX)} · MODELLED` : "N/A", volX == null);
+    setMetric("VolExtra", volX != null ? `${fmtVol(volX)}` : "N/A", volX == null);
     const inundation = window.__MM_SCENE__?.floodLayer?.userData?.floodStats || null;
     const leftM = fill?.leftM ?? inundation?.leftM;
     const rightM = fill?.rightM ?? inundation?.rightM;
     const maxM = fill?.maxM ?? inundation?.maxM;
     const areaKm2 = fill?.areaKm2 ?? inundation?.areaKm2;
     const volumeFlood = fill?.volumeFloodM3 ?? inundation?.volumeM3;
-    setMetric("VolFlood", volumeFlood != null ? `${fmtVol(volumeFlood)} · MODELLED` : "N/A", volumeFlood == null);
-    setMetric("Left", leftM != null ? `${leftM.toFixed(0)} m · MODELLED` : "N/A", leftM == null);
-    setMetric("Right", rightM != null ? `${rightM.toFixed(0)} m · MODELLED` : "N/A", rightM == null);
-    setMetric("Spread", maxM != null ? `${maxM.toFixed(0)} m · MODELLED` : "N/A", maxM == null);
+    setMetric("VolFlood", volumeFlood != null ? `${fmtVol(volumeFlood)}` : "N/A", volumeFlood == null);
+    setMetric("Left", leftM != null ? `${leftM.toFixed(0)} m` : "N/A", leftM == null);
+    setMetric("Right", rightM != null ? `${rightM.toFixed(0)} m` : "N/A", rightM == null);
+    setMetric("Spread", maxM != null ? `${maxM.toFixed(0)} m` : "N/A", maxM == null);
     setMetric(
       "Flood",
-      areaKm2 != null ? `${areaKm2.toFixed(3)} km² · MODELLED` : "N/A",
+      areaKm2 != null ? `${areaKm2.toFixed(3)} km²` : "N/A",
       areaKm2 == null,
     );
     setMetric(
       "AffKm",
-      aff != null ? `${Number(aff).toFixed(2)} km · MODELLED` : "N/A",
+      aff != null ? `${Number(aff).toFixed(2)} km` : "N/A",
       aff == null,
     );
   }

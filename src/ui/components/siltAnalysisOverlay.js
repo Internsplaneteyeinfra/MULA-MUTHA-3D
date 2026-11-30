@@ -76,6 +76,8 @@ export function mountSiltAnalysisOverlay(root, dataset) {
     <div class="silt-pro-dashboard" id="silt-pro-dashboard" hidden>
       <div class="silt-summary" id="silt-summary"></div>
       <div class="silt-controls">
+        <div class="silt-hist-areas" id="silt-hist-areas" role="group" aria-label="Silt areas"></div>
+        <div class="silt-hist-status" id="silt-hist-status" aria-live="polite"></div>
         <div class="silt-hist-years" id="silt-hist-years" role="group" aria-label="Year"></div>
         <div class="silt-hist-months" id="silt-hist-months" role="group" aria-label="Month"></div>
         <div class="silt-play" id="silt-play">

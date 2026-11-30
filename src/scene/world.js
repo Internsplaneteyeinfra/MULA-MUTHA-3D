@@ -1895,8 +1895,11 @@ export async function createWorld(canvas, dataset, tooltip, { onCoreReady } = {}
     addSiltAnalysisPoint(x, z) {
       return siltAreaTool.addPoint(x, z);
     },
-    setSiltAnalysisPeriod(periodId) {
-      return siltAreaTool.setPeriod?.(periodId);
+    setSiltAnalysisPeriod(periodId, opts) {
+      return siltAreaTool.setPeriod?.(periodId, opts);
+    },
+    loadSiltAnalysisPoints(points) {
+      return siltAreaTool.loadPoints?.(points);
     },
     selectSiltHotspot(id) {
       return siltAreaTool.selectHotspot(id);

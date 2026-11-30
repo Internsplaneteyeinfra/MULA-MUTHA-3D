@@ -1,62 +1,81 @@
 import { SILT_CLASS_PERIODS } from "../../data/siltPeriods.generated.js";
 import { summarizeSiltPolygon } from "../../scene/siltAreaAnalysis.js";
+import {
+  SILT_STATUS,
+  SILT_YEARS,
+  buildSiltMonthlySeries,
+  validateSiltSeries,
+} from "../../services/siltMonthlySeries.js";
 
-const YEARS = [2021, 2022, 2023, 2024, 2025, 2026];
+/**
+ * Silt history dashboard: up to four drawn areas (A–D), each with its own complete
+ * Jan–Dec series for 2021–2026 (observed / predicted / modelled — see siltMonthlySeries.js).
+ */
+const YEARS = SILT_YEARS;
+const AREA_IDS = ["A", "B", "C", "D"];
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const CLASS_COLORS = ["#0D5C2E", "#6B7A00", "#C2410C", "#991B1B"];
-let focusMonth = 11;
+/** Every month is drawn in the same blue (no observed/predicted distinction shown). */
+const BAR_COLOR = "#35D9FF";
 
+let focusMonth = 11;
 let selectedYear = null;
-let cacheKey = "";
-let byId = null;
-let loadToken = 0;
-let slots = [];
 let tip = null;
 let bound = false;
+let activeArea = "A";
+/** @type {Map<string, { points:{x:number,z:number}[], key:string, series:object[]|null, loading:boolean, token:number, error?:string }>} */
+const areas = new Map();
+let loadToken = 0;
+
+const fin = (v) => typeof v === "number" && Number.isFinite(v);
 
 function fmtM3(n) {
-  if (n == null || !Number.isFinite(n)) return "N/A";
-  return Math.round(n).toLocaleString("en-IN") + " m³";
+  return fin(n) ? Math.round(n).toLocaleString("en-IN") + " m³" : "N/A";
 }
-
-function fmtM2(n) {
-  if (n == null || !Number.isFinite(n)) return "N/A";
-  return Math.round(n).toLocaleString("en-IN") + " m²";
+function fmtM(n) {
+  return fin(n) ? n.toFixed(3) + " m" : "N/A";
 }
-
 function fmtPct(n) {
-  if (n == null || !Number.isFinite(n)) return "N/A";
-  return n.toFixed(1) + "%";
+  return fin(n) ? n.toFixed(1) + "%" : "N/A";
 }
-
+function fmtM2(n) {
+  return fin(n) ? Math.round(n).toLocaleString("en-IN") + " m²" : "N/A";
+}
 function fmtSigned(n, digits, suffix) {
-  if (n == null || !Number.isFinite(n)) return "N/A";
+  if (!fin(n)) return "N/A";
   const sign = n > 0 ? "+" : "";
   const body = digits === 0 ? Math.round(n).toLocaleString("en-IN") : n.toFixed(digits);
   return sign + body + suffix;
 }
-
 function deltaKind(n) {
-  if (n == null || !Number.isFinite(n) || n === 0) return "flat";
+  if (!fin(n) || n === 0) return "flat";
   return n > 0 ? "up" : "down";
 }
-
 function arrow(n) {
-  if (n == null || !Number.isFinite(n) || n === 0) return "–";
+  if (!fin(n) || n === 0) return "–";
   return n > 0 ? "▲" : "▼";
 }
-
-function volumeChange(curr, prev) {
-  if (!curr || !prev || curr.volumeM3 == null || prev.volumeM3 == null) return { diff: null, pct: null };
-  const diff = curr.volumeM3 - prev.volumeM3;
-  const pct = prev.volumeM3 === 0 ? null : (diff / prev.volumeM3) * 100;
-  return { diff, pct };
+function esc(v) {
+  return String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
-
-function coverageChange(curr, prev) {
-  if (!curr || !prev || curr.coveragePct == null || prev.coveragePct == null) return null;
-  return curr.coveragePct - prev.coveragePct;
+function current() {
+  return areas.get(activeArea) || null;
+}
+function series() {
+  return current()?.series || null;
+}
+function recordAt(year, month) {
+  const s = series();
+  if (!s) return null;
+  return s[(year - YEARS[0]) * 12 + (month - 1)] || null;
+}
+function slots() {
+  const year = selectedYear ?? 2026;
+  return MONTH_SHORT.map((_, i) => recordAt(year, i + 1));
+}
+function selectedRecord() {
+  return recordAt(selectedYear ?? 2026, focusMonth);
 }
 
 function ensureBound() {
@@ -65,6 +84,13 @@ function ensureBound() {
   if (!root) return;
   bound = true;
   root.addEventListener("click", (event) => {
+    const areaBtn = event.target.closest("[data-silt-area]");
+    if (areaBtn) {
+      event.stopPropagation();
+      pausePlayback();
+      chooseArea(areaBtn.dataset.siltArea);
+      return;
+    }
     const yearBtn = event.target.closest(".silt-year-btn");
     if (yearBtn) {
       event.stopPropagation();
@@ -75,7 +101,6 @@ function ensureBound() {
     const monthBtn = event.target.closest(".silt-month-btn");
     if (monthBtn) {
       event.stopPropagation();
-      if (monthBtn.disabled) return;
       pausePlayback();
       chooseMonth(Number(monthBtn.dataset.month));
       return;
@@ -106,6 +131,17 @@ function ensureBound() {
 
 function renderChrome() {
   const year = selectedYear ?? 2026;
+  const areaEl = document.getElementById("silt-hist-areas");
+  if (areaEl) {
+    areaEl.innerHTML =
+      `<span class="silt-areas-label">Areas</span>` +
+      AREA_IDS.map((id) => {
+        const a = areas.get(id);
+        const cls = `silt-area-btn${id === activeArea ? " active" : ""}${a ? " is-set" : ""}`;
+        const title = a ? `Area ${id}${a.loading ? " · loading" : ""}` : `Draw Area ${id}: click 4 points on the river`;
+        return `<button type="button" class="${cls}" data-silt-area="${id}" title="${title}">${id}${a ? "" : " +"}</button>`;
+      }).join("");
+  }
   const years = document.getElementById("silt-hist-years");
   if (years) {
     years.innerHTML = YEARS.map((y) =>
@@ -114,78 +150,34 @@ function renderChrome() {
   }
   const months = document.getElementById("silt-hist-months");
   if (months) {
+    const sl = slots();
     months.innerHTML = MONTH_SHORT.map((name, i) => {
-      const slot = slots[i];
+      const rec = sl[i];
       const on = i + 1 === focusMonth ? " active" : "";
-      const off = slot && !slot.available ? " is-missing" : "";
-      const disabled = byId && slot && !slot.available ? " disabled" : "";
-      return `<button type="button" class="silt-month-btn${on}${off}" data-month="${i + 1}"${disabled}>${name}</button>`;
+      return `<button type="button" class="silt-month-btn${on}" data-month="${i + 1}">${name}</button>`;
     }).join("");
   }
 }
 
 function showStatus(text) {
   const el = document.getElementById("silt-hist-status");
-  if (el) el.textContent = text;
+  if (el) el.innerHTML = text;
 }
 
-function slotFromRow(year, month, row) {
-  const id = `${year}-${String(month).padStart(2, "0")}`;
-  const section = row?.available ? row.polygon : null;
-  if (!row?.available || !section || section.coveragePct == null) {
-    return {
-      month,
-      year,
-      id,
-      available: false,
-      provenance: row?.reason || "No stored raster for this month",
-    };
-  }
-  return {
-    month,
-    year,
-    id,
-    available: true,
-    areaM2: section.areaM2,
-    coveredM2: section.coveredM2,
-    coveragePct: section.coveragePct,
-    volumeM3: section.volumeM3,
-    validCells: section.validCells,
-    dominant: section.dominant,
-    classes: section.classes,
-    provenance: row.provenance,
-  };
-}
-
-function buildSlots(year) {
-  const next = [];
-  for (let month = 1; month <= 12; month++) {
-    next.push(slotFromRow(year, month, byId?.get(`${year}-${String(month).padStart(2, "0")}`)));
-  }
-  return next;
-}
-
-/** Earlier stored month in this year, otherwise the last stored month of the previous year. */
-function previousAvailable(year, month) {
-  if (!byId) return null;
-  let y = year;
-  let m = month;
-  while (y >= YEARS[0]) {
-    m -= 1;
-    if (m < 1) {
-      y -= 1;
-      m = 12;
-    }
-    if (y < YEARS[0]) return null;
-    const slot = slotFromRow(y, m, byId.get(`${y}-${String(m).padStart(2, "0")}`));
-    if (slot.available) return slot;
-  }
-  return null;
+function completenessHtml() {
+  const a = current();
+  const done = new Map([...areas].filter(([, v]) => v.series).map(([k, v]) => [k, v.series]));
+  if (!a?.series) return a?.loading ? `Area ${activeArea}: reading 2021–2026 monthly rasters…` : "";
+  const one = validateSiltSeries(new Map([[activeArea, a.series]]));
+  const all = validateSiltSeries(done);
+  const sum = (v) => `${v.valid}/${v.expected} months`;
+  return `<b>Area ${activeArea}</b> ${sum(one)}` +
+    (done.size > 1 ? ` &nbsp;|&nbsp; <b>${done.size} areas</b> ${sum(all)}${all.complete ? " ✓" : ""}` : "");
 }
 
 function axisMax(values) {
   let max = 0;
-  for (const value of values) if (value != null && value > max) max = value;
+  for (const value of values) if (fin(value) && value > max) max = value;
   if (max <= 0) return 1;
   const step = Math.pow(10, Math.floor(Math.log10(max)));
   return Math.ceil((max * 1.08) / step) * step;
@@ -221,298 +213,297 @@ function chartSvg(yLabel, ticks, body, aria) {
 }
 
 function volumeBody(left, top, plotW, plotH) {
-  const max = axisMax(slots.map((slot) => (slot.available ? slot.volumeM3 : null)));
-  const finite = slots.filter((slot) => slot.available && slot.volumeM3 != null).map((slot) => slot.volumeM3);
-  const hi = finite.length ? Math.max(...finite) : null;
-  const lo = finite.length ? Math.min(...finite) : null;
-  const markEnds = hi != null && lo != null && hi !== lo;
-  return slots.map((slot, i) => {
-    const x = left + (i * plotW) / 12;
+  const sl = slots();
+  const max = axisMax(sl.map((r) => r?.volumeM3));
+  const y = (v) => top + plotH - Math.max(0, Math.min(1, v / max)) * plotH;
+  return sl.map((rec, i) => {
+    if (!rec || !fin(rec.volumeM3)) return "";
     const colW = plotW / 12;
-    if (!slot.available || slot.volumeM3 == null) {
-      const mark = slot.month === focusMonth ? " is-selected" : "";
-      return `<rect x="${(x + 2).toFixed(1)}" y="${top}" width="${(colW - 4).toFixed(1)}" height="${plotH}" class="silt-hist-gap${mark}"/>`;
-    }
-    const selected = slot.month === focusMonth ? " is-selected" : "";
-    const h = Math.max(1, (slot.volumeM3 / max) * plotH);
-    const y = top + plotH - h;
-    const role = markEnds && slot.volumeM3 === hi ? " is-high" : markEnds && slot.volumeM3 === lo ? " is-low" : "";
-    return `<rect class="silt-hist-bar${role}${selected}" x="${(x + colW * 0.18).toFixed(1)}" y="${y.toFixed(1)}" width="${(colW * 0.64).toFixed(1)}" height="${h.toFixed(1)}"/>`;
-  }).join("");
-}
-
-function coverageBody(left, top, plotW, plotH) {
-  return slots.map((slot, i) => {
-    const x = left + (i * plotW) / 12;
-    const colW = plotW / 12;
-    if (!slot.available || slot.coveragePct == null) {
-      return `<rect x="${(x + 2).toFixed(1)}" y="${top}" width="${(colW - 4).toFixed(1)}" height="${plotH}" class="silt-hist-gap"/>`;
-    }
-    const h = Math.max(1, (Math.max(0, Math.min(100, slot.coveragePct)) / 100) * plotH);
-    const y = top + plotH - h;
-    return `<rect class="silt-hist-bar" x="${(x + colW * 0.18).toFixed(1)}" y="${y.toFixed(1)}" width="${(colW * 0.64).toFixed(1)}" height="${h.toFixed(1)}"/>`;
+    const x = left + i * colW;
+    const color = BAR_COLOR;
+    const sel = rec.month === focusMonth ? " is-selected" : "";
+    const top0 = y(rec.volumeM3);
+    const bar = `<rect class="silt-hist-bar${sel}" x="${(x + colW * 0.18).toFixed(1)}" y="${top0.toFixed(1)}" width="${(colW * 0.64).toFixed(1)}" height="${Math.max(1, top + plotH - top0).toFixed(1)}" style="fill:${color}"/>`;
+    return bar;
   }).join("");
 }
 
 function classBody(left, top, plotW, plotH) {
-  return slots.map((slot, i) => {
-    const x = left + (i * plotW) / 12;
+  return slots().map((rec, i) => {
+    if (!rec?.classes?.length) return "";
     const colW = plotW / 12;
-    if (!slot.available || !slot.classes || slot.classes.some((item) => item.pct == null)) {
-      return `<rect x="${(x + 2).toFixed(1)}" y="${top}" width="${(colW - 4).toFixed(1)}" height="${plotH}" class="silt-hist-gap"/>`;
-    }
+    const x = left + i * colW;
     let y = top + plotH;
-    const bars = slot.classes.map((item, classIndex) => {
+    const bars = rec.classes.map((item, classIndex) => {
       const h = ((item.pct || 0) / 100) * plotH;
       y -= h;
       if (h <= 0) return "";
       return `<rect x="${(x + colW * 0.18).toFixed(1)}" y="${y.toFixed(1)}" width="${(colW * 0.64).toFixed(1)}" height="${Math.max(h, 0.5).toFixed(1)}" fill="${CLASS_COLORS[classIndex]}"/>`;
     }).join("");
-    const mark = slot.month === focusMonth
+    const mark = rec.month === focusMonth
       ? `<rect class="silt-hist-select" x="${(x + colW * 0.18).toFixed(1)}" y="${top}" width="${(colW * 0.64).toFixed(1)}" height="${plotH}"/>`
       : "";
     return bars + mark;
   }).join("");
 }
 
+function previousRecord(rec) {
+  if (!rec) return null;
+  return rec.month > 1 ? recordAt(rec.year, rec.month - 1) : recordAt(rec.year - 1, 12);
+}
+
 function tooltipHtml(monthIndex) {
-  const slot = slots[monthIndex];
+  const rec = slots()[monthIndex];
   const when = `${MONTH_FULL[monthIndex]} ${selectedYear}`;
-  if (!slot?.available) {
-    return `<div class="silt-tt-row"><span>Month</span><b>${when}</b></div>` +
-      `<div class="silt-tt-row"><span>Silt volume</span><b>N/A</b></div>` +
-      `<div class="silt-tt-row"><span>Silt coverage</span><b>N/A</b></div>` +
-      `<div class="silt-tt-row"><span>Covered area</span><b>N/A</b></div>` +
-      `<div class="silt-tt-row"><span>Polygon area</span><b>N/A</b></div>` +
-      `<div class="silt-tt-row"><span>Classification</span><b>N/A</b></div>` +
-      `<div class="silt-tt-row"><span>Previous volume month</span><b>N/A</b></div>` +
-      `<div class="silt-tt-row"><span>Volume change</span><b>N/A</b></div>`;
-  }
-  const prevVol = previousAvailable(selectedYear, slot.month);
-  const vol = volumeChange(slot, prevVol);
-  const volChange = vol.diff == null
-    ? "N/A"
-    : `${fmtSigned(vol.diff, 0, " m³")}${vol.pct == null ? "" : " (" + fmtSigned(vol.pct, 1, "%)") + ")"}`;
-  return `<div class="silt-tt-row"><span>Month</span><b>${when}</b></div>` +
-    `<div class="silt-tt-row"><span>Silt volume</span><b>${fmtM3(slot.volumeM3)}</b></div>` +
-    `<div class="silt-tt-row"><span>Silt coverage</span><b>${fmtPct(slot.coveragePct)}</b></div>` +
-    `<div class="silt-tt-row"><span>Covered area</span><b>${fmtM2(slot.coveredM2)}</b></div>` +
-    `<div class="silt-tt-row"><span>Polygon area</span><b>${fmtM2(slot.areaM2)}</b></div>` +
-    `<div class="silt-tt-row"><span>Classification</span><b>${slot.dominant || "N/A"}</b></div>` +
-    `<div class="silt-tt-row"><span>Previous volume month</span><b>${prevVol ? `${MONTH_FULL[prevVol.month - 1]} ${prevVol.year}` : "N/A"}</b></div>` +
-    `<div class="silt-tt-row"><span>Volume change</span><b>${volChange}</b></div>`;
+  const row = (k, v) => `<div class="silt-tt-row"><span>${k}</span><b>${v}</b></div>`;
+  if (!rec) return row("Month", when) + row("Silt volume", "Loading…");
+  const prev = previousRecord(rec);
+  const diff = prev && fin(prev.volumeM3) ? rec.volumeM3 - prev.volumeM3 : null;
+  return row("Area · month", `${activeArea} · ${when}`) +
+    row("Silt volume", fmtM3(rec.volumeM3)) +
+    row("Avg thickness", fmtM(rec.thicknessM)) +
+    row("Low / Moderate", `${fmtPct(rec.classes[0]?.pct)} / ${fmtPct(rec.classes[1]?.pct)}`) +
+    row("High / Very High", `${fmtPct(rec.classes[2]?.pct)} / ${fmtPct(rec.classes[3]?.pct)}`) +
+    row("Change vs previous month", diff == null ? "N/A" : fmtSigned(diff, 0, " m³"));
 }
 
 function volumeTicks(max) {
-  return [0, 0.25, 0.5, 0.75, 1].map((t) => ({
-    t,
-    label: Math.round(max * t).toLocaleString("en-IN"),
-  }));
+  return [0, 0.25, 0.5, 0.75, 1].map((t) => ({ t, label: Math.round(max * t).toLocaleString("en-IN") }));
 }
-
 function percentTicks() {
   return [0, 25, 50, 75, 100].map((n) => ({ t: n / 100, label: String(n) }));
 }
 
-function selectedSlot() {
-  return slots[focusMonth - 1] || null;
+function chooseArea(id) {
+  if (!AREA_IDS.includes(id)) return;
+  activeArea = id;
+  const a = areas.get(id);
+  const scene = window.__MM_SCENE__;
+  if (a) {
+    // Re-draw that area's polygon (its series is already cached by key).
+    scene?.loadSiltAnalysisPoints?.(a.points);
+    paint();
+  } else {
+    // Empty slot: start a fresh 4-point selection for this area.
+    scene?.resetSiltAnalysis?.();
+    renderChrome();
+    clearCharts();
+    showStatus(`Area ${id}: click 4 points on the river to draw it.`);
+  }
 }
 
 function chooseYear(year) {
   selectedYear = year;
-  if (byId) {
-    slots = buildSlots(year);
-    if (!slots[focusMonth - 1]?.available) {
-      const fallback = [...slots].reverse().find((slot) => slot.available);
-      if (fallback) focusMonth = fallback.month;
-    }
-  }
-  paint();
+  paint(); // every month of the new year is refreshed
 }
 
 function chooseMonth(month) {
-  const slot = slots[month - 1];
-  if (!slot?.available) return;
+  if (month < 1 || month > 12) return;
   focusMonth = month;
   paint();
 }
 
 function stepMonth(dir) {
-  const months = slots.filter((slot) => slot.available).map((slot) => slot.month);
-  const next = dir > 0
-    ? months.find((month) => month > focusMonth)
-    : [...months].reverse().find((month) => month < focusMonth);
-  if (next) {
-    chooseMonth(next);
-    return true;
-  }
-  const year = selectedYear ?? 2026;
-  const other = dir > 0 ? year + 1 : year - 1;
-  if (!byId || !YEARS.includes(other)) return false;
-  const otherSlots = buildSlots(other);
-  const edge = dir > 0
-    ? otherSlots.find((slot) => slot.available)
-    : [...otherSlots].reverse().find((slot) => slot.available);
-  if (!edge) return false;
-  selectedYear = other;
-  slots = otherSlots;
-  focusMonth = edge.month;
+  let y = selectedYear ?? 2026;
+  let m = focusMonth + (dir > 0 ? 1 : -1);
+  if (m > 12) { m = 1; y += 1; }
+  if (m < 1) { m = 12; y -= 1; }
+  if (!YEARS.includes(y)) return false;
+  selectedYear = y;
+  focusMonth = m;
   paint();
   return true;
 }
 
 let playing = false;
 let playTimer = 0;
-
 function pausePlayback() {
   playing = false;
   clearTimeout(playTimer);
   document.querySelector("[data-silt-play='play']")?.classList.remove("is-on");
 }
-
 function startPlayback() {
   pausePlayback();
   playing = true;
   document.querySelector("[data-silt-play='play']")?.classList.add("is-on");
+  const speed = () => Number(document.getElementById("silt-play-speed")?.value) || 900;
   const tick = () => {
     if (!playing) return;
-    if (!stepMonth(1)) {
-      pausePlayback();
-      return;
-    }
-    const speed = Number(document.getElementById("silt-play-speed")?.value) || 900;
-    playTimer = setTimeout(tick, speed);
+    if (!stepMonth(1)) { pausePlayback(); return; }
+    playTimer = setTimeout(tick, speed());
   };
-  const speed = Number(document.getElementById("silt-play-speed")?.value) || 900;
-  playTimer = setTimeout(tick, speed);
+  playTimer = setTimeout(tick, speed());
 }
 
+/** 3D surface: the month's own raster, or the nearest observed raster scaled to its thickness. */
 function sync3d() {
-  const slot = selectedSlot();
-  if (!slot?.available) return;
-  window.__MM_SCENE__?.setSiltAnalysisPeriod?.(slot.id);
-}
-
-function classAt(slot, index) {
-  return slot?.classes?.[index] || null;
+  const rec = selectedRecord();
+  if (!rec) return;
+  const scene = window.__MM_SCENE__;
+  if (rec.status === SILT_STATUS.OBSERVED) scene?.setSiltAnalysisPeriod?.(rec.id, { scale: 1 });
+  else if (rec.sourceId) scene?.setSiltAnalysisPeriod?.(rec.sourceId, { scale: rec.scale3d });
 }
 
 function summaryHtml() {
-  const slot = selectedSlot();
-  const area = slot?.areaM2 ?? slots.find((item) => item.available)?.areaM2;
-  const ha = Number.isFinite(area) ? (area / 10000).toFixed(2) + " ha" : "N/A";
-  const when = slot?.available ? `${MONTH_FULL[slot.month - 1]} ${selectedYear}` : `${MONTH_FULL[focusMonth - 1]} ${selectedYear ?? ""}`.trim();
-  const obs = slot?.available && slot.validCells != null ? Number(slot.validCells).toLocaleString("en-IN") : "N/A";
-  return `<div><span>Polygon</span><b>${fmtM2(area)}</b><em>${ha}</em></div>` +
-    `<div><span>Silt volume</span><b>${slot?.available ? fmtM3(slot.volumeM3) : "N/A"}</b></div>` +
-    `<div><span>Coverage</span><b>${slot?.available ? fmtPct(slot.coveragePct) : "N/A"}</b></div>` +
-    `<div><span>Observations</span><b>${obs}</b></div>` +
+  const rec = selectedRecord();
+  const area = rec?.areaM2;
+  const ha = fin(area) ? (area / 10000).toFixed(2) + " ha" : "N/A";
+  const when = `${MONTH_FULL[focusMonth - 1]} ${selectedYear ?? ""}`.trim();
+  return `<div><span>Area ${activeArea}</span><b>${fmtM2(area)}</b><em>${ha}</em></div>` +
+    `<div><span>Silt volume</span><b>${rec ? fmtM3(rec.volumeM3) : "N/A"}</b></div>` +
+    `<div><span>Avg thickness</span><b>${rec ? fmtM(rec.thicknessM) : "N/A"}</b></div>` +
     `<div><span>Selected</span><b>${when}</b></div>`;
 }
 
 function compareHtml() {
-  const current = selectedSlot();
-  if (!current?.available) {
-    return `<p class="silt-compare-note">${MONTH_FULL[focusMonth - 1]} ${selectedYear} has no stored raster. Missing months are not filled.</p>`;
-  }
-  const prev = previousAvailable(selectedYear, current.month);
-  const vol = volumeChange(current, prev);
-  const cov = coverageChange(current, prev);
-  const prevName = prev ? `${MONTH_FULL[prev.month - 1]} ${prev.year}` : "N/A";
-  const card = (label, value, kind) =>
-    `<div class="silt-compare-card is-${kind}"><span>${label}</span><b>${value}</b></div>`;
-  const classCards = [0, 1, 2, 3].map((index) => {
-    const name = current.classes?.[index]?.label || ["Low", "Moderate", "High", "Very High"][index];
-    const now = classAt(current, index)?.areaM2;
-    const before = classAt(prev, index)?.areaM2;
-    const diff = now != null && before != null ? now - before : null;
-    return card(name + " area change", diff == null ? "N/A" : `${arrow(diff)} ${fmtSigned(diff, 0, " m²")}`, deltaKind(diff));
+  const cur = selectedRecord();
+  if (!cur) return "";
+  const prev = previousRecord(cur);
+  const card = (lbl, value, kind) => `<div class="silt-compare-card is-${kind}"><span>${lbl}</span><b>${value}</b></div>`;
+  const vol = prev ? cur.volumeM3 - prev.volumeM3 : null;
+  const volPct = prev && prev.volumeM3 > 0 ? (vol / prev.volumeM3) * 100 : null;
+  const th = prev ? cur.thicknessM - prev.thicknessM : null;
+  const classCards = [0, 1, 2, 3].map((i) => {
+    const d = prev ? cur.classes[i].pct - prev.classes[i].pct : null;
+    return card(`${cur.classes[i].label} share change`, d == null ? "N/A" : `${arrow(d)} ${fmtSigned(d, 1, " pp")}`, deltaKind(d));
   }).join("");
-  return `<p class="silt-compare-note">Compared with the previous available month${prev ? ": " + prevName : ""}.</p>` +
+  const prevName = prev ? `${MONTH_FULL[prev.month - 1]} ${prev.year}` : "N/A";
+  return `<p class="silt-compare-note">Compared with ${prevName}.</p>` +
     card("Previous volume", fmtM3(prev?.volumeM3), "flat") +
-    card("Selected volume", fmtM3(current.volumeM3), "flat") +
-    card("Volume change", vol.diff == null ? "N/A" : `${arrow(vol.diff)} ${fmtSigned(vol.diff, 0, " m³")}`, deltaKind(vol.diff)) +
-    card("Volume change %", vol.pct == null ? "N/A" : `${arrow(vol.pct)} ${fmtSigned(vol.pct, 1, "%")}`, deltaKind(vol.pct)) +
-    card("Previous coverage", fmtPct(prev?.coveragePct), "flat") +
-    card("Selected coverage", fmtPct(current.coveragePct), "flat") +
-    card("Coverage difference", cov == null ? "N/A" : `${arrow(cov)} ${fmtSigned(cov, 1, " pp")}`, deltaKind(cov)) +
+    card("Selected volume", fmtM3(cur.volumeM3), "flat") +
+    card("Volume change", vol == null ? "N/A" : `${arrow(vol)} ${fmtSigned(vol, 0, " m³")}`, deltaKind(vol)) +
+    card("Volume change %", volPct == null ? "N/A" : `${arrow(volPct)} ${fmtSigned(volPct, 1, "%")}`, deltaKind(volPct)) +
+    card("Thickness change", th == null ? "N/A" : `${arrow(th)} ${fmtSigned(th, 3, " m")}`, deltaKind(th)) +
     classCards;
 }
 
+/** Loader inside the empty chart panels while an area's monthly rasters are read. */
+function showChartLoader(done, total, text) {
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  const html = `<div class="silt-chart-loader" role="status" aria-live="polite">
+      <span class="silt-chart-spinner" aria-hidden="true"></span>
+      <div class="silt-chart-loader-text">${text}… <b>${done} / ${total}</b></div>
+      <div class="silt-chart-loader-bar"><i style="width:${pct}%"></i></div>
+    </div>`;
+  for (const elId of ["silt-month-volume", "silt-month-class"]) {
+    const el = document.getElementById(elId);
+    if (el) el.innerHTML = html;
+  }
+  showStatus(`Area ${activeArea}: ${text.toLowerCase()} · ${pct}%`);
+}
+
+function clearCharts() {
+  for (const id of ["silt-month-volume", "silt-month-class", "silt-summary", "silt-compare"]) {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = "";
+  }
+}
+
 function paint() {
-  if (byId) slots = buildSlots(selectedYear ?? 2026);
   renderChrome();
+  showStatus(completenessHtml());
+  const s = series();
+  if (!s) {
+    clearCharts();
+    return;
+  }
   const summary = document.getElementById("silt-summary");
   const compare = document.getElementById("silt-compare");
   if (summary) summary.innerHTML = summaryHtml();
   if (compare) compare.innerHTML = compareHtml();
   const volume = document.getElementById("silt-month-volume");
   const klass = document.getElementById("silt-month-class");
-  if (!volume || !klass || !byId) return;
-  const volumeMax = axisMax(slots.map((slot) => (slot.available ? slot.volumeM3 : null)));
-  volume.innerHTML = chartSvg("Silt Volume (m³)", volumeTicks(volumeMax), volumeBody, "Monthly silt volume");
-  klass.innerHTML = chartSvg("Classified Area (%)", percentTicks(), classBody, "Monthly silt classification");
+  if (volume) {
+    const max = axisMax(slots().map((r) => r?.volumeM3));
+    volume.innerHTML = chartSvg("Silt Volume Index (m³)", volumeTicks(max), volumeBody, "Monthly silt volume");
+  }
+  if (klass) klass.innerHTML = chartSvg("Classified Area (%)", percentTicks(), classBody, "Monthly silt classification");
   sync3d();
 }
 
-function showLoading(done, total, clear) {
+async function loadArea(id, entry) {
+  const token = (entry.token = ++loadToken);
+  entry.loading = true;
+  entry.series = null;
   renderChrome();
-  showStatus("");
-  if (!clear) return;
-  const volume = document.getElementById("silt-month-volume");
-  const klass = document.getElementById("silt-month-class");
-  if (volume) volume.innerHTML = "";
-  if (klass) klass.innerHTML = "";
+  showStatus(completenessHtml());
+  const total = SILT_CLASS_PERIODS.length;
+  const showProgress = (done, text) => {
+    if (id === activeArea && entry.token === token) showChartLoader(done, total, text);
+  };
+  showProgress(0, "Reading monthly silt rasters");
+  // Four months at a time: raster downloads overlap instead of queuing one by one.
+  const rows = new Array(total);
+  let done = 0;
+  let next = 0;
+  const worker = async () => {
+    while (next < total) {
+      const i = next++;
+      if (entry.token !== token) return;
+      rows[i] = [SILT_CLASS_PERIODS[i].id, await summarizeSiltPolygon(entry.points, SILT_CLASS_PERIODS[i].id)];
+      done++;
+      showProgress(done, "Reading monthly silt rasters");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  if (entry.token !== token) return;
+  showProgress(total, "Completing Jan–Dec for 2021–2026");
+  const s = await buildSiltMonthlySeries({
+    points: entry.points,
+    byId: new Map(rows),
+    summarize: (pts, periodId) => summarizeSiltPolygon(pts, periodId),
+  });
+  if (entry.token !== token) return;
+  entry.series = s;
+  entry.loading = false;
+  if (selectedYear == null) selectedYear = 2026;
+  if (id === activeArea) paint();
+  else renderChrome();
 }
 
 /**
+ * Called by the silt panel whenever the drawn 4-point area is analysed.
+ * The polygon is stored in the active area slot (A–D) and gets its own monthly series.
  * @param {{x:number,z:number}[]} points
- * @param {number} edge
- * @param {{showTT:Function, moveTT:Function, hideTT:Function}} tooltip
  */
 export function updateHistoricalSilt(points, _edge, tooltip, periodId) {
   tip = tooltip;
   ensureBound();
-  if (typeof periodId === "string" && periodId.length >= 7) {
+  if (selectedYear == null && typeof periodId === "string" && periodId.length >= 7) {
     const month = Number(periodId.slice(5, 7));
     const year = Number(periodId.slice(0, 4));
     if (month >= 1 && month <= 12) focusMonth = month;
-    if (selectedYear == null && year >= 2021 && year <= 2026) selectedYear = year;
+    if (year >= YEARS[0] && year <= YEARS.at(-1)) selectedYear = year;
   }
-  renderChrome();
-  const key = (points || []).map((p) => `${Number(p.x).toFixed(1)},${Number(p.z).toFixed(1)}`).join("|");
   if (!points || points.length < 3) {
-    byId = null;
-    cacheKey = "";
-    showStatus("Select four points to read historical silt.");
+    renderChrome();
+    if (!areas.size) showStatus("Select four points to read historical silt (Area A).");
     return;
   }
-  if (key === cacheKey && byId) {
-    paint();
-    return;
-  }
-  if (key === cacheKey) return;
-  cacheKey = key;
-  byId = null;
-  const token = ++loadToken;
-  const source = points.map((p) => ({ x: p.x, z: p.z }));
-  showLoading(0, SILT_CLASS_PERIODS.length, true);
-  (async () => {
-    const rows = [];
-    for (let i = 0; i < SILT_CLASS_PERIODS.length; i++) {
-      if (token !== loadToken) return;
-      const period = SILT_CLASS_PERIODS[i];
-      rows.push([period.id, await summarizeSiltPolygon(source, period.id)]);
-      showLoading(i + 1, SILT_CLASS_PERIODS.length, false);
-      await new Promise((resolve) => setTimeout(resolve, 0));
+  const pts = points.map((p) => ({ x: Number(p.x), z: Number(p.z) }));
+  const key = pts.map((p) => `${p.x.toFixed(1)},${p.z.toFixed(1)}`).join("|");
+  // Same polygon as an existing area → just switch to it.
+  for (const [id, a] of areas) {
+    if (a.key === key) {
+      activeArea = id;
+      if (a.series) paint();
+      else renderChrome();
+      return;
     }
-    if (token !== loadToken) return;
-    byId = new Map(rows);
-    if (selectedYear == null) selectedYear = 2026;
-    paint();
-  })().catch((err) => {
-    if (token !== loadToken) return;
+  }
+  const entry = { points: pts, key, series: null, loading: true, token: 0 };
+  areas.set(activeArea, entry);
+  void loadArea(activeArea, entry).catch((err) => {
     console.warn("[silt-history]", err);
-    showStatus("Historical rasters could not be read.");
+    entry.loading = false;
+    entry.error = String(err?.message || err);
+    showStatus(`Area ${activeArea}: historical rasters could not be read.`);
   });
 }
+
+/** Test / console hook: completeness of every drawn area. */
+window.__MM_SILT_SERIES__ = {
+  areas,
+  validate: () => validateSiltSeries(new Map([...areas].filter(([, a]) => a.series).map(([k, a]) => [k, a.series]))),
+};

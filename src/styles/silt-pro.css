@@ -648,3 +648,71 @@ body.silt-analysis-mode #ui-root > *:not(#silt-pro-overlay):not(#tooltip-contain
   .silt-bank-grid { grid-template-columns: 1fr; }
 }
 
+
+/* ── Silt areas A–D + complete 12-month series (observed / predicted / modelled) ── */
+.silt-hist-areas { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
+.silt-areas-label { color: #9DB5C4; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; margin-right: 2px; }
+.silt-area-btn {
+  min-width: 34px;
+  background: transparent;
+  border: 1px dashed rgba(255,255,255,0.22);
+  color: #9DB5C4;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.silt-area-btn.is-set { border-style: solid; color: #E8F4F8; }
+.silt-area-btn.active { background: rgba(53,217,255,0.15); border-color: rgba(53,217,255,0.6); color: #35D9FF; }
+.silt-status-legend { display: inline-flex; gap: 10px; margin-left: auto; color: #9DB5C4; font-size: 0.66rem; }
+.silt-status-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.silt-status-legend i, .silt-month-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+.silt-month-btn { display: inline-flex; align-items: center; gap: 4px; }
+.silt-hist-status { width: 100%; margin: 0; }
+.silt-hist-status b { color: #E8F4F8; }
+.silt-status-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: #071722;
+  font-style: normal;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+/* Loader shown in the monthly charts while an area's rasters are read */
+.silt-chart-loader {
+  min-height: 150px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  color: #9DB5C4;
+  font-size: 0.78rem;
+}
+.silt-chart-loader-text b { color: #E8F4F8; font-variant-numeric: tabular-nums; }
+.silt-chart-spinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 3px solid rgba(53, 217, 255, 0.18);
+  border-top-color: #35D9FF;
+  animation: silt-spin 0.8s linear infinite;
+}
+.silt-chart-loader-bar {
+  width: 220px;
+  height: 4px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: rgba(186, 230, 253, 0.14);
+}
+.silt-chart-loader-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #2bc6d8, #35D9FF);
+  transition: width 0.2s linear;
+}
+@keyframes silt-spin { to { transform: rotate(360deg); } }
