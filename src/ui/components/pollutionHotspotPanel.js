@@ -4,7 +4,6 @@ const FLASK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentCo
 const LEAF = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 19c8-.8 13-7.2 14-15.2C11 5 6.2 10.2 5 19zm2.4-2.1C8.6 12.4 12.2 8.6 16.8 7 15.2 11.2 12.2 14.6 7.4 16.9z"/></svg>`;
 const ATOM = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 10.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zM12 3c2.8 3.2 4.2 6.2 4.2 9S14.8 17.8 12 21c-2.8-3.2-4.2-6.2-4.2-9S9.2 6.2 12 3zm0 0c3.2 2.8 6.2 4.2 9 4.2S15.2 9.2 12 12c-3.2-2.8-6.2-4.2-9-4.2S8.8 5.8 12 3z"/></svg>`;
 const TUBE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 2h2.2v10.2a4.2 4.2 0 1 0 3.6 0V2H16v10.6a6.2 6.2 0 1 1-8 0V2z"/></svg>`;
-const STACK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 7.2 12 3l8 4.2-8 4.2L4 7.2zm0 4.8 8 4.2 8-4.2v2.2L12 18.4 4 14.2V12zm0 4.6 8 4.2 8-4.2v2.2L12 23l-8-4.2v-2.2z"/></svg>`;
 
 export function mountPollutionHotspotPanel(root) {
   const el = document.createElement("aside");
@@ -25,15 +24,6 @@ export function mountPollutionHotspotPanel(root) {
   let data = null;
   let selected = null;
 
-  function sourceStatus(h) {
-    if (!h) return "N/A";
-    if (h.bodCodSource === "live") return "LIVE OBSERVED";
-    if (h.bodCodSource === "recent") return "SOURCE OBSERVATION";
-    if (Number.isFinite(Number(h.maxBod)) || Number.isFinite(Number(h.maxCod))) return "SOURCE OBSERVATION";
-    if (h.eutrophication || h.nitrogen || h.coliform) return "CLASSIFIED";
-    return "N/A";
-  }
-
   function phrase(layer, suffix) {
     const label = layer?.classLabel;
     if (!label) return "N/A";
@@ -45,12 +35,6 @@ export function mountPollutionHotspotPanel(root) {
   function tone(kind, text) {
     const s = String(text || "").toLowerCase();
     if (!text || s === "n/a") return "is-na";
-    if (kind === "source") {
-      if (s.includes("live")) return "is-live";
-      if (s.includes("source") || s.includes("recent")) return "is-source";
-      if (s.includes("class")) return "is-mid";
-      return "is-na";
-    }
     if (/hyper|extreme|highly|severe/.test(s)) return "is-hot";
     if (kind === "nitrogen" && /high/.test(s)) return "is-high";
     if (/high/.test(s)) return "is-hot";
@@ -68,7 +52,6 @@ export function mountPollutionHotspotPanel(root) {
     const eutro = phrase(h.eutrophication, "");
     const nitro = phrase(h.nitrogen, "nitrogen risk");
     const coli = phrase(h.coliform, "coliform");
-    const source = sourceStatus(h);
     dock.innerHTML = `
       <div class="php-cell php-nav">
         <span class="php-badge" aria-hidden="true">${BUG}</span>
@@ -114,13 +97,6 @@ export function mountPollutionHotspotPanel(root) {
         <div>
           <span class="php-label">Coliform Risk</span>
           <b class="php-pill ${tone("coliform", coli)}">${escapeHtml(coli)}</b>
-        </div>
-      </div>
-      <div class="php-cell php-source">
-        <span class="php-ico" aria-hidden="true">${STACK}</span>
-        <div>
-          <span class="php-label">Source</span>
-          <b class="php-pill ${tone("source", source)}">${escapeHtml(source)}</b>
         </div>
       </div>`;
     dock.querySelectorAll("[data-step]").forEach((btn) => {

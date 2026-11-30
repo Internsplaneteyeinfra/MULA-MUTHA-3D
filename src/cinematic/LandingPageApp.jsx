@@ -91,6 +91,13 @@ function VideoFilm({ onUnavailable }) {
   }, []);
   const [ended, setEnded] = useState(false);
   const [build, setBuild] = useState(null); // { pct, msg } while the river scene builds
+  // Real boot steps (src/ui/bootStages.js): each row slides in when its work starts.
+  const [stages, setStages] = useState(() => window.__RIVEREYE_GIS_STAGES__ || []);
+  useEffect(() => {
+    const onStages = (e) => setStages(e.detail || []);
+    window.addEventListener("rivereye-gis-stages", onStages);
+    return () => window.removeEventListener("rivereye-gis-stages", onStages);
+  }, []);
   const nearEndSent = useRef(false);
 
   // Slow both river flythroughs and compress the underwater section in the stored film.
@@ -211,17 +218,32 @@ function VideoFilm({ onUnavailable }) {
             </div>
             <span className="film-build-percent">{Math.round(build?.pct ?? 4)}%</span>
           </div>
-          <div className="film-river-marquee" aria-hidden="true">
-            {["left", "right"].map((direction) => (
-              <div key={direction} className={`film-river-track film-river-track--${direction}`}>
-                {[...INDIA_RIVERS, ...INDIA_RIVERS].map((name, index) => (
-                  <span className="film-river-name" key={`${direction}-${index}`}>
-                    {name}<i aria-hidden="true">◆</i>
+          {stages.length > 0 ? (
+            <ul className="film-build-stages" aria-label="Loading steps">
+              {stages.map((s) => (
+                <li key={s.id} className={`film-stage film-stage--${s.status}`}>
+                  <span className="film-stage-label">
+                    {s.status === "done" ? <b aria-hidden="true">✓</b> : <i aria-hidden="true" />}
+                    {s.label}
                   </span>
-                ))}
-              </div>
-            ))}
-          </div>
+                  <span className="film-stage-pct">{s.pct}%</span>
+                  <span className="film-stage-bar" aria-hidden="true"><i style={{ width: `${s.pct}%` }} /></span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="film-river-marquee" aria-hidden="true">
+              {["left", "right"].map((direction) => (
+                <div key={direction} className={`film-river-track film-river-track--${direction}`}>
+                  {[...INDIA_RIVERS, ...INDIA_RIVERS].map((name, index) => (
+                    <span className="film-river-name" key={`${direction}-${index}`}>
+                      {name}<i aria-hidden="true">◆</i>
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
           <div className="film-build-progress" aria-hidden="true">
             <i style={{ width: `${Math.max(4, Math.round(build?.pct ?? 4))}%` }} />
           </div>

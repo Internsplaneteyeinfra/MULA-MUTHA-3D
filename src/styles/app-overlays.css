@@ -96,6 +96,17 @@
   font-weight: 700;
   letter-spacing: 0.04em;
 }
+.bridge-label--locality {
+  max-width: 240px;
+  padding: 4px 8px;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 8px rgba(0,0,0,0.85);
+}
+.bridge-label--locality .bridge-label__text b {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
 .bridge-label__text {
   display: flex;
   flex-direction: column;
@@ -114,6 +125,82 @@
   font-weight: 600;
   color: #46c8ff;
   font-variant-numeric: tabular-nums;
+}
+.hotspot-neighborhood-label-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  overflow: hidden;
+  pointer-events: none;
+}
+.hotspot-neighborhood-label-layer[hidden],
+.hotspot-neighborhood-label[hidden] {
+  display: none;
+}
+.hotspot-neighborhood-label {
+  position: absolute;
+  max-width: min(210px, 28vw);
+  box-sizing: border-box;
+  padding: 5px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 6px;
+  background: rgba(5, 16, 24, 0.82);
+  color: #fff;
+  font-family: Inter, system-ui, sans-serif;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.85);
+  transform: translate(-50%, -50%);
+  transform-origin: center;
+  transition: transform 120ms ease-out;
+}
+.hotspot-neighborhood-label__arrow {
+  position: absolute;
+  top: 50%;
+  left: -22px;
+  color: #9de7ff;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+.hotspot-neighborhood-label--left .hotspot-neighborhood-label__arrow {
+  right: -22px;
+  left: auto;
+}
+.hotspot-neighborhood-label--right .hotspot-neighborhood-label__arrow {
+  right: auto;
+  left: -22px;
+}
+.hotspot-neighborhood-label--offscreen {
+  border-color: rgba(157, 231, 255, 0.6);
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.55);
+}
+.hotspot-neighborhood-label__name {
+  display: block;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hotspot-neighborhood-label__distance {
+  display: block;
+  margin-top: 1px;
+  color: #9de7ff;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .hotspot-neighborhood-label {
+    max-width: min(165px, 32vw);
+  }
+  .hotspot-neighborhood-label__name {
+    font-size: 12px;
+  }
+  .hotspot-neighborhood-label__distance {
+    font-size: 10px;
+  }
 }
 @media (max-width: 1024px) {
   .bridge-label { max-width: 190px; padding: 5px 10px 5px 8px; gap: 6px; }

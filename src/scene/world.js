@@ -52,6 +52,8 @@ import { fillPierUniforms, syncWaterMaterial, applyWaterPreset, getWaterDebugInf
 import { createFishingSystem } from "../features/fishing/createFishingSystem.js";
 import { createCinematicController } from "../animation/cinematicController.js";
 import { computeActiveSceneBounds, computeSceneBounds } from "../geo/sceneBounds.js";
+import { lonLatToLocal } from "../geo/geoReference.js";
+import { MULA_MUTHA_NEIGHBORHOODS } from "../geo/neighborhoods.js";
 import { createQualityProfile, createThrottle, isLowMemoryDevice } from "../perf/quality.js";
 import { createAtmosphericSky } from "./sky/atmosphericSky.js";
 import { interpolateChainage } from "../geo/chainage.js";
@@ -371,6 +373,13 @@ export async function createWorld(canvas, dataset, tooltip, { onCoreReady } = {}
   const validation = createProjectionValidation(dataset);
   const bridges = createBridges(dataset);
   const bridgeLabels = createBridgeLabels(bridges, dataset);
+  for (const area of MULA_MUTHA_NEIGHBORHOODS) {
+    const point = lonLatToLocal(area.lon, area.lat);
+    bridgeLabels.addLocality(
+      area.name,
+      new THREE.Vector3(point.x, SURFACE_Y + 1, point.z),
+    );
+  }
 
   scene.add(terrain.mesh);
   scene.add(channelBanks);
@@ -1599,6 +1608,7 @@ export async function createWorld(canvas, dataset, tooltip, { onCoreReady } = {}
       pollutionHotspotLayer.visible = !!on;
     },
     focusPollutionHotspot(idOrRank, opts = {}) {
+      if (state.cinematicActive || cinematic.isActive()) cinematic.finish();
       return pollutionHotspotLayer.userData?.focusHotspot?.(idOrRank, opts);
     },
     getPollutionHotspots() {
@@ -2203,6 +2213,8 @@ export async function createWorld(canvas, dataset, tooltip, { onCoreReady } = {}
 
   return {
     whenReady,
+    /** Buildings, roads and trees (loader stage). */
+    urbanReady: urbanDone,
     setCamera: (mode) => {
       if (cinematic.isActive()) cinematic.finish();
       cam.applyMode(mode);
@@ -2479,6 +2491,7 @@ export async function createWorld(canvas, dataset, tooltip, { onCoreReady } = {}
         updateBridgeLabels(bridges);
       }
       bridgeLabels.update(cam.camera);
+      pollutionHotspotLayer.userData?.updateLabels?.(cam.camera);
       validation.visible = state.showValidation || state.showOsmAlignment;
       terrain.outline.visible = state.showValidation;
       particles.mesh.visible = waterOn && state.flowVisibility > 0.05;

@@ -51,8 +51,8 @@ export function createBridgeLabels(bridgesGroup, dataset) {
   function addItem(kind, name, meters, world, probe = null) {
     const el = document.createElement("div");
     el.className = `bridge-label bridge-label--${kind}`;
-    const icon = kind === "bridge" ? BRIDGE_ICON : kind === "riparian" ? LEAF_ICON : PIN_ICON;
-    el.innerHTML = `<span class="bridge-label__icon">${icon}</span>
+    const icon = kind === "bridge" ? BRIDGE_ICON : kind === "riparian" ? LEAF_ICON : kind === "locality" ? "" : PIN_ICON;
+    el.innerHTML = `${icon ? `<span class="bridge-label__icon">${icon}</span>` : ""}
       <span class="bridge-label__text"><b></b>${meters != null ? "<small></small>" : ""}</span>`;
     el.querySelector("b").textContent = name;
     if (meters != null) el.querySelector("small").textContent = metersToStation(meters);
@@ -142,7 +142,7 @@ export function createBridgeLabels(bridgesGroup, dataset) {
     const bridgesOn = bridgesGroup.visible && state.showBridges !== false && state.showBridgeNames !== false;
     layer.hidden = !enabled;
     for (const it of items) {
-      if (!enabled || (it.kind !== "riparian" && !bridgesOn)) {
+      if (!enabled || (it.kind !== "riparian" && it.kind !== "locality" && !bridgesOn)) {
         hide(it);
         it.near = false;
       }
@@ -172,13 +172,13 @@ export function createBridgeLabels(bridgesGroup, dataset) {
     const maxDist = Math.min(MAX_DIST_M, Math.max(MIN_RANGE_M, camera.position.y * RANGE_PER_HEIGHT));
     const cands = [];
     for (const it of items) {
-      if (it.kind !== "riparian" && !bridgesOn) continue;
+      if (it.kind !== "riparian" && it.kind !== "locality" && !bridgesOn) continue;
       if (it.kind === "landmark") {
         if (!wideView) {
           hide(it);
           continue;
         }
-      } else if (!wideView && !updateProximity(it, camera)) {
+      } else if ((it.kind === "locality" || !wideView) && !updateProximity(it, camera)) {
         hide(it);
         continue;
       }
@@ -192,16 +192,24 @@ export function createBridgeLabels(bridgesGroup, dataset) {
       }
       cands.push({ it, ax, ay, dist });
     }
-    cands.sort((a, b) => (a.it.kind === b.it.kind ? a.dist - b.dist : a.it.kind === "bridge" ? -1 : 1));
+    const priority = { bridge: 0, riparian: 1, locality: 2, landmark: 3 };
+    cands.sort((a, b) => priority[a.it.kind] - priority[b.it.kind] || a.dist - b.dist);
 
     const maxLandmarks = vw < 640 ? 4 : vw < 1024 ? 6 : Infinity;
+    const maxLocalities = vw < 640 ? 3 : vw < 1024 ? 5 : 8;
     let landmarksShown = 0;
+    let localitiesShown = 0;
     const placed = [];
     const links = [];
     for (const c of cands) {
       const { it, ax, ay } = c;
-      const isBridge = it.kind !== "landmark";
-      if (!it.w || insideAny(ax, ay, obstacles) || (!isBridge && landmarksShown >= maxLandmarks)) {
+      const isBridge = it.kind === "bridge" || it.kind === "riparian";
+      if (
+        !it.w ||
+        insideAny(ax, ay, obstacles) ||
+        (it.kind === "landmark" && landmarksShown >= maxLandmarks) ||
+        (it.kind === "locality" && localitiesShown >= maxLocalities)
+      ) {
         hide(it);
         continue;
       }
@@ -238,7 +246,8 @@ export function createBridgeLabels(bridgesGroup, dataset) {
       }
       placed.push(rect);
       links.push(link);
-      if (!isBridge) landmarksShown++;
+      if (it.kind === "landmark") landmarksShown++;
+      if (it.kind === "locality") localitiesShown++;
       const scale = isBridge ? proximityScale(c.dist) : 1;
       const above = SLOTS[it.slot][1] >= 0;
       const inset = (it.w * (1 - scale)) / 2 + 12;
@@ -265,9 +274,15 @@ export function createBridgeLabels(bridgesGroup, dataset) {
     sizeDirty = true;
   }
 
+  function addLocality(name, world) {
+    addItem("locality", name, null, world);
+    sizeDirty = true;
+  }
+
   return {
     update,
     addArea,
+    addLocality,
     items: () => items.map(({ kind, name, meters, shown, near, dist }) => ({ kind, name, meters, shown, near, dist })),
   };
 }

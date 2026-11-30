@@ -11551,7 +11551,6 @@ body.hydro-intel-open #dt-panel { display: none !important; }
 .php-nav { flex: 0 0 auto; border-left: 0; padding-left: 6px; }
 .php-measure { flex: 1 1 150px; }
 .php-class { flex: 1.15 1 168px; }
-.php-source { flex: 0.95 1 156px; }
 .php-badge {
   width: 42px;
   height: 42px;
@@ -11626,7 +11625,6 @@ body.hydro-intel-open #dt-panel { display: none !important; }
 .php-pill.is-high { background: #EF6C00; }
 .php-pill.is-mid { background: #F9A825; color: #1a1204; }
 .php-pill.is-ok { background: #2E7D32; }
-.php-pill.is-source { background: #1565C0; }
 .php-pill.is-na { background: transparent; color: #8CA6B1; border: 1px solid rgba(140, 166, 177, 0.5); }
 .php-empty { margin: 0; align-self: center; color: #8CA6B1; font: 600 13px/1.3 system-ui, sans-serif; }
 @media (max-width: 1600px) {

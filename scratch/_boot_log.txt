@@ -1,0 +1,1 @@
+shot 0 at 0 s ✓ | Water-depth grid | 100% | ✓ | River corridor · 10 m chainage | 100% | ✓ | Terrain (FABDEM DTM) | 100% | Bridges | 45% | 3D river scene | 17% | Live BOD / COD · JalNetra | 9%

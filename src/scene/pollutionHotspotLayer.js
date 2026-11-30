@@ -8,6 +8,7 @@ import { lonLatToLocal } from "../geo/geoReference.js";
 import { metersToStation, nearestChainage } from "./chainageMarkers.js";
 import { terrainHeightAt } from "./terrain.js";
 import { SURFACE_Y } from "./river.js";
+import { MULA_MUTHA_NEIGHBORHOODS } from "../geo/neighborhoods.js";
 import {
   MAIN_BODCOD_EVENT,
   loadBodCodPixels,
@@ -17,6 +18,9 @@ import {
 } from "../services/bodCodPixelService.js";
 
 export const POLLUTION_HOTSPOTS_URL = "/data/mula_mutha/pollution_hotspots.json";
+const RIVER_ADJACENT_HOTSPOT_RANKS = new Set([2, 4, 6, 7, 8]);
+const MAX_HOTSPOT_SNAP_DISTANCE_M = 250;
+const BANK_MARKER_OFFSET_M = 3;
 
 export function createPollutionHotspotLayer(dataset = {}) {
   const group = new THREE.Group();
@@ -26,11 +30,61 @@ export function createPollutionHotspotLayer(dataset = {}) {
 
   let data = null;
   const nodes = [];
+  const neighborhoodLabelGroups = [];
   let loadPromise = null;
   let selectedId = null;
   const stations = dataset?.corridor?.stations || [];
+  const calloutLayer = document.createElement("div");
+  calloutLayer.className = "hotspot-neighborhood-label-layer";
+  calloutLayer.hidden = true;
+  document.body.appendChild(calloutLayer);
+
+  function nearestRiverBankPoint(point) {
+    let best = null;
+    for (const station of stations) {
+      if (
+        !Number.isFinite(station.x) ||
+        !Number.isFinite(station.z) ||
+        !Number.isFinite(station.flowX) ||
+        !Number.isFinite(station.flowZ)
+      ) {
+        continue;
+      }
+
+      const normalX = -station.flowZ;
+      const normalZ = station.flowX;
+      const baseHalfWidth = Number(station.halfWidth);
+      const leftHalfWidth =
+        Number(station.wetHalfLeft) > 0 ? Number(station.wetHalfLeft) : baseHalfWidth;
+      const rightHalfWidth =
+        Number(station.wetHalfRight) > 0 ? Number(station.wetHalfRight) : baseHalfWidth;
+      const sides = [
+        { halfWidth: leftHalfWidth, direction: -1 },
+        { halfWidth: rightHalfWidth, direction: 1 },
+      ];
+      for (const side of sides) {
+        const halfWidth = Number(side.halfWidth);
+        if (!(halfWidth > 0)) continue;
+        const bankX = station.x + normalX * side.direction * halfWidth;
+        const bankZ = station.z + normalZ * side.direction * halfWidth;
+        const distance = Math.hypot(bankX - point.x, bankZ - point.z);
+        if (!best || distance < best.distance) {
+          best = {
+            x: bankX + normalX * side.direction * BANK_MARKER_OFFSET_M,
+            z: bankZ + normalZ * side.direction * BANK_MARKER_OFFSET_M,
+            distance,
+          };
+        }
+      }
+    }
+    return best;
+  }
 
   function clear() {
+    for (const labels of neighborhoodLabelGroups) {
+      for (const label of labels) label.element.remove();
+    }
+    neighborhoodLabelGroups.length = 0;
     for (const n of nodes) {
       n.traverse?.((o) => {
         o.geometry?.dispose?.();
@@ -67,16 +121,38 @@ export function createPollutionHotspotLayer(dataset = {}) {
     return Number.isFinite(Number(v)) ? Number(v).toFixed(2) : "N/A";
   }
 
-  function label(h) {
+  function formatNeighborhoodDistance(meters) {
+    return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(2)} km`;
+  }
+
+  function neighboringNeighborhoods(point) {
+    return MULA_MUTHA_NEIGHBORHOODS
+      .map((area) => {
+        const local = lonLatToLocal(area.lon, area.lat);
+        const ground = terrainHeightAt(local.x, local.z, stations);
+        return {
+          name: area.name,
+          distance: Math.hypot(local.x - point.x, local.z - point.z),
+          world: new THREE.Vector3(
+            local.x,
+            Math.max(SURFACE_Y, Number.isFinite(ground) ? ground : SURFACE_Y) + 2,
+            local.z,
+          ),
+        };
+      })
+      .sort((a, b) => a.distance - b.distance);
+  }
+
+  function label(h, nearbyAreas) {
     const c = document.createElement("canvas");
-    c.width = 640;
-    c.height = 250;
+    c.width = 1000;
+    c.height = 320;
     const ctx = c.getContext("2d");
     ctx.clearRect(0, 0, c.width, c.height);
-    const x = 16;
-    const y = 10;
-    const w = 608;
-    const hgt = 176;
+    const x = 12;
+    const y = 8;
+    const w = 976;
+    const hgt = 254;
     const r = 18;
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -92,28 +168,40 @@ export function createPollutionHotspotLayer(dataset = {}) {
     ctx.stroke();
     const tip = y + hgt;
     ctx.beginPath();
-    ctx.moveTo(304, tip - 1);
-    ctx.lineTo(336, tip - 1);
-    ctx.lineTo(320, tip + 22);
+    ctx.moveTo(484, tip - 1);
+    ctx.lineTo(516, tip - 1);
+    ctx.lineTo(500, tip + 22);
     ctx.closePath();
     ctx.fillStyle = "rgba(7, 18, 26, 0.94)";
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(306, tip);
-    ctx.lineTo(320, tip + 20);
-    ctx.lineTo(334, tip);
+    ctx.moveTo(486, tip);
+    ctx.lineTo(500, tip + 20);
+    ctx.lineTo(514, tip);
     ctx.strokeStyle = "#E53935";
     ctx.stroke();
     const sev = String(h.severity || h.shadeLabel || "Hotspot");
     ctx.textAlign = "center";
     ctx.fillStyle = "#E53935";
-    ctx.font = "700 28px Segoe UI, Arial, sans-serif";
-    ctx.fillText(`#${h.rank}  ·  ${sev}`, 320, 58);
+    ctx.font = "700 30px Segoe UI, Arial, sans-serif";
+    ctx.fillText(`#${h.rank}  ·  ${sev}`, 500, 60, 340);
     ctx.fillStyle = "#FFFFFF";
-    ctx.font = "700 40px Segoe UI, Arial, sans-serif";
-    ctx.fillText(`CH ${h.chainageLabel || "N/A"}`, 320, 112);
+    ctx.font = "700 29px Segoe UI, Arial, sans-serif";
+    ctx.fillText(
+      `LAT ${Number(h.lat).toFixed(6)}  ·  LON ${Number(h.lon).toFixed(6)}`,
+      500,
+      142,
+      920,
+    );
     ctx.font = "600 24px Segoe UI, Arial, sans-serif";
-    ctx.fillText(`BOD  ${mg(h.maxBod)} mg/L    |    COD  ${mg(h.maxCod)} mg/L`, 320, 158);
+    ctx.fillText(`BOD  ${mg(h.maxBod)} mg/L    |    COD  ${mg(h.maxCod)} mg/L`, 500, 188);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "600 21px Segoe UI, Arial, sans-serif";
+    const nearestText = nearbyAreas
+      .slice(0, 2)
+      .map((area) => `${area.name} ${formatNeighborhoodDistance(area.distance)}`)
+      .join("  ·  ");
+    ctx.fillText(nearestText, 500, 232, 940);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     const spr = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -122,12 +210,31 @@ export function createPollutionHotspotLayer(dataset = {}) {
       depthWrite: false,
       depthTest: false,
     }));
-    spr.scale.set(13.2, 13.2 * (250 / 640), 1);
+    spr.scale.set(20.6, 20.6 * (320 / 1000), 1);
     spr.center.set(0.5, 0);
     spr.position.y = 5.1;
     spr.visible = false;
     spr.renderOrder = 50;
     return spr;
+  }
+
+  function makeNeighborhoodLabel(area) {
+    if (!area) return null;
+    const el = document.createElement("div");
+    el.className = "hotspot-neighborhood-label";
+    el.hidden = true;
+    const arrow = document.createElement("span");
+    arrow.className = "hotspot-neighborhood-label__arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    const name = document.createElement("strong");
+    name.className = "hotspot-neighborhood-label__name";
+    name.textContent = area.name;
+    const distance = document.createElement("span");
+    distance.className = "hotspot-neighborhood-label__distance";
+    distance.textContent = formatNeighborhoodDistance(area.distance);
+    el.append(arrow, name, distance);
+    calloutLayer.appendChild(el);
+    return { element: el, world: area.world, distance: area.distance, name: area.name };
   }
 
   function build(hotspots) {
@@ -138,16 +245,23 @@ export function createPollutionHotspotLayer(dataset = {}) {
       try { local = lonLatToLocal(h.lon, h.lat); } catch { continue; }
       if (!Number.isFinite(local?.x) || !Number.isFinite(local?.z)) continue;
       const near = nearestChainage(local.x, local.z, chain);
+      const nearBank = nearestRiverBankPoint(local);
+      const markerLocal =
+        RIVER_ADJACENT_HOTSPOT_RANKS.has(Number(h.rank)) &&
+        nearBank &&
+        nearBank.distance <= MAX_HOTSPOT_SNAP_DISTANCE_M
+          ? nearBank
+          : local;
       if (near && Number.isFinite(near.meters)) {
         h.chainageMeters = near.meters;
         h.chainageLabel = near.label || metersToStation(near.meters);
         h.name = `CH ${h.chainageLabel}`;
       }
-      const ground = terrainHeightAt(local.x, local.z, stations);
+      const ground = terrainHeightAt(markerLocal.x, markerLocal.z, stations);
       const y = Math.max(SURFACE_Y, Number.isFinite(ground) ? ground : SURFACE_Y) + 0.55;
       const root = new THREE.Group();
       root.name = `pollutionHotspot_${h.rank}`;
-      root.position.set(local.x, y, local.z);
+      root.position.set(markerLocal.x, y, markerLocal.z);
       root.userData.hotspot = h;
       const outer = ring(5.6, 9.4, 0xffd600, 0.38);
       const mid = ring(2.5, 4.7, 0xe53935, 0.9);
@@ -158,8 +272,11 @@ export function createPollutionHotspotLayer(dataset = {}) {
       pin.position.y = 1.9;
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12), pinMat);
       head.position.y = 3.35;
-      const card = label(h);
+      const nearbyAreas = neighboringNeighborhoods(markerLocal);
+      const card = label(h, nearbyAreas);
       root.userData.parts = { outer, mid, edge, pinMat, card };
+      root.userData.neighborhoodLabels = nearbyAreas.map((area) => makeNeighborhoodLabel(area));
+      neighborhoodLabelGroups.push(root.userData.neighborhoodLabels);
       root.add(outer, mid, edge, pin, head, card);
       group.add(root);
       nodes.push(root);
@@ -251,7 +368,95 @@ export function createPollutionHotspotLayer(dataset = {}) {
       parts.edge.material.opacity = on ? 0.9 : 0.2;
       parts.pinMat.color.set(on ? 0xffd600 : sev);
       parts.card.visible = on;
+      for (const label of n.userData.neighborhoodLabels || []) label.element.hidden = !on;
     }
+  }
+
+  const projectedStation = new THREE.Vector3();
+  function updateLabels(camera) {
+    const selected = nodes.find((n) => n.userData.hotspot?.id === selectedId);
+    const labels = selected?.userData.neighborhoodLabels || [];
+    const visible = !!(
+      camera &&
+      group.visible &&
+      selected?.userData.parts?.card.visible &&
+      !state.cinematicActive &&
+      labels.length
+    );
+    calloutLayer.hidden = !visible;
+    if (!visible) return;
+
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    projectedStation
+      .set(selected.position.x, selected.position.y + 3.35, selected.position.z)
+      .project(camera);
+    const hotspotX = (projectedStation.x * 0.5 + 0.5) * width;
+    const hotspotY = (1 - (projectedStation.y * 0.5 + 0.5)) * height;
+    const nearestBySide = { left: null, right: null };
+    const screenPoints = new Map();
+    for (const label of labels) {
+      projectedStation.copy(label.world).project(camera);
+      const x = (projectedStation.x * 0.5 + 0.5) * width;
+      const y = (1 - (projectedStation.y * 0.5 + 0.5)) * height;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      const side = x < hotspotX ? "left" : "right";
+      screenPoints.set(label, { x, y, side });
+      if (!nearestBySide[side] || label.distance < nearestBySide[side].distance) {
+        nearestBySide[side] = label;
+      }
+    }
+
+    const shownLabels = Object.values(nearestBySide).filter(Boolean);
+    for (const label of [...labels].sort((a, b) => a.distance - b.distance)) {
+      if (shownLabels.length >= 2) break;
+      if (!shownLabels.includes(label) && screenPoints.has(label)) shownLabels.push(label);
+    }
+
+    let shown = 0;
+    const sideCounts = { left: 0, right: 0 };
+    for (const label of labels) {
+      const point = screenPoints.get(label);
+      const side = point?.side;
+      const callout = label.element;
+      const onSide = side && shownLabels.includes(label);
+      callout.hidden = !onSide;
+      if (!onSide) continue;
+
+      const { x, y } = point;
+      const cameraDistance = camera.position.distanceTo(label.world);
+      const zoomOut = Math.max(0, Math.min(1, (cameraDistance - 1200) / 6800));
+      const scale = 1 - zoomOut * 0.32;
+      const halfWidth = (callout.offsetWidth * scale) / 2;
+      const halfHeight = (callout.offsetHeight * scale) / 2;
+      const offscreen = x < 0 || x > width || y < 0 || y > height;
+      const desiredX = offscreen
+        ? side === "left" ? hotspotX - halfWidth - 30 : hotspotX + halfWidth + 30
+        : x;
+      const stackIndex = sideCounts[side]++;
+      const desiredY = offscreen ? hotspotY + stackIndex * 52 : y;
+      const clampedX = Math.max(halfWidth + 28, Math.min(width - halfWidth - 28, desiredX));
+      const clampedY = Math.max(halfHeight + 8, Math.min(height - halfHeight - 8, desiredY));
+      const needsClamp =
+        offscreen ||
+        x < halfWidth + 8 ||
+        x > width - halfWidth - 8 ||
+        y < halfHeight + 8 ||
+        y > height - halfHeight - 8;
+      callout.classList.toggle("hotspot-neighborhood-label--left", side === "left");
+      callout.classList.toggle("hotspot-neighborhood-label--right", side === "right");
+      callout.classList.toggle("hotspot-neighborhood-label--offscreen", offscreen);
+      callout.setAttribute(
+        "aria-label",
+        `${side === "left" ? "Left" : "Right"}: ${label.name}, ${formatNeighborhoodDistance(label.distance)}`,
+      );
+      callout.querySelector(".hotspot-neighborhood-label__arrow").textContent = side === "left" ? "←" : "→";
+      callout.style.left = `${needsClamp ? clampedX : x}px`;
+      callout.style.top = `${needsClamp ? clampedY : y}px`;
+      callout.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+      shown++;
+    }
+    calloutLayer.hidden = shown === 0;
   }
 
   function focusHotspot(idOrRank, opts = {}) {
@@ -313,6 +518,7 @@ export function createPollutionHotspotLayer(dataset = {}) {
     ensureLoaded,
     setVisible,
     setSelected,
+    updateLabels,
     focusHotspot,
     getData: () => data,
     getHotspots: () => data?.hotspots || [],

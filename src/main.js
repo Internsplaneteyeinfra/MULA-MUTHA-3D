@@ -12,6 +12,7 @@ import { mountUI, createTooltip, mountCinematicOverlays } from "./ui/overlay.js"
 import { registerServiceWorker } from "./cache/registerServiceWorker.js";
 import { fetchBodCodViewerData } from "./services/bodCodService.js";
 import { mountAppLoader, hideLoader } from "./ui/appLoader.js";
+import { stageDone, stageFromMessage, stageStart } from "./ui/bootStages.js";
 
 registerServiceWorker();
 // Droplet loader is for flood sync / flood run only — not the cinematic boot.
@@ -112,6 +113,7 @@ function animateProgress() {
 function progress(p, msg) {
   targetProgress = Math.max(0, Math.min(100, Number(p) * 100));
   if (msg) loadMsg.textContent = msg;
+  if (msg) stageFromMessage(msg);
   window.dispatchEvent(new CustomEvent("rivereye-gis-progress", { detail: { pct: targetProgress, msg: loadMsg.textContent } }));
   if (!progressFrame) progressFrame = requestAnimationFrame(animateProgress);
 }
@@ -168,6 +170,14 @@ async function boot() {
   try {
     if (!filmPlaying) loading.classList.remove("hidden");
     if (uiRoot) uiRoot.style.visibility = "hidden";
+    // Loader stages for the live feeds: done when their first values reach the UI.
+    stageStart("bodcod");
+    document.addEventListener("main-bodcod-update", (e) => {
+      const src = e.detail?.source;
+      if (src === "live") stageDone("bodcod", "live");
+    });
+    document.addEventListener("chainage-weather", () => stageDone("weather"), { once: true });
+    document.addEventListener("chainage-discharge", () => stageDone("hydro"), { once: true });
     // Server round trip is slow (~40 s when the viewer id has expired): start it now, in parallel with the scene load.
     const bodCodReady = fetchBodCodViewerData().catch((err) => {
       console.warn("[bod-cod] prefetch failed:", err?.message || err);
@@ -201,9 +211,15 @@ async function boot() {
 
     const app = await createWorld(canvas, dataset, tooltip, {
       onCoreReady() {
+        stageDone("bridges");
+        stageDone("scene");
+        stageStart("urban");
+        stageStart("hydro");
+        stageStart("weather");
         progress(0.97, "Loading buildings, roads and vegetation…");
       },
     });
+    Promise.resolve(app.urbanReady || app.whenReady).finally(() => stageDone("urban"));
 
     const firstLiveData = Promise.race([
       new Promise((resolve) => {
