@@ -272,6 +272,7 @@ function step(dtReal) {
     maxM: stats?.maxM ?? null,
     areaM2: stats?.areaM2 ?? null,
     areaKm2: stats?.areaKm2 ?? null,
+    maxDepthM: stats?.maxDepthM ?? null,
     affectedKm: stats?.affectedKm != null ? stats.affectedKm : rise > 0.02 ? clock.lengthM / 1000 : 0,
     rain: flow.rain.rain,
     reachKm: clock.lengthM / 1000,
@@ -286,6 +287,7 @@ function step(dtReal) {
       qIn: flow.qIn,
       rain: flow.rain.rain,
       areaKm2: snap.areaKm2 || 0,
+      maxDepthM: snap.maxDepthM || 0,
     });
     if (clock.series.length > 240) clock.series.shift();
   }

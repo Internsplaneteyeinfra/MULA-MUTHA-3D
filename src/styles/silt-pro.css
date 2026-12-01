@@ -3,6 +3,13 @@
 body.silt-analysis-mode canvas {
   pointer-events: auto !important;
 }
+body.silt-analysis-mode #scene {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  top: var(--silt-view-top, 64px);
+  height: var(--silt-view-h, calc(100dvh - 64px));
+}
 
 body.silt-analysis-mode #ui-root > *:not(#silt-pro-overlay):not(#tooltip-container):not(.gis-tools-stack) {
   opacity: 0 !important;
@@ -716,3 +723,408 @@ body.silt-analysis-mode #ui-root > *:not(#silt-pro-overlay):not(#tooltip-contain
   transition: width 0.2s linear;
 }
 @keyframes silt-spin { to { transform: rotate(360deg); } }
+
+/* ═══════════ Silt Area Analysis — premium blue-teal glass ═══════════ */
+.silt-pro-overlay {
+  --sg-main: rgba(8, 39, 55, 0.68);
+  --sg-second: rgba(15, 65, 82, 0.58);
+  --sg-kpi: rgba(17, 76, 94, 0.65);
+  --sg-chart: rgba(9, 43, 58, 0.72);
+  --sg-hover: rgba(25, 112, 135, 0.60);
+  --sg-accent: #00E5F0;
+  --sg-accent-2: #42C9DC;
+  --sg-text: #F4FAFF;
+  --sg-text-2: #B8D1DC;
+  --sg-muted: #8EAAB8;
+  --sg-pos: #00D99A;
+  --sg-neg: #FF6B45;
+  --sg-warn: #FFB547;
+  --sg-border: rgba(102, 226, 244, 0.28);
+  font-family: "Inter", "Manrope", system-ui, sans-serif;
+  color: var(--sg-text);
+}
+.silt-pro-top-bar,
+.silt-pro-overlay .silt-pro-dashboard,
+.silt-chart-modal__card {
+  background: var(--sg-main);
+  border: 1px solid var(--sg-border);
+  backdrop-filter: blur(16px) saturate(1.25);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  box-shadow: 0 10px 30px rgba(0, 12, 24, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Header: one horizontal glass toolbar — brand | title | actions */
+.silt-pro-top-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  margin: 10px 12px 0;
+  padding: 8px 12px;
+  border-radius: 14px;
+}
+.silt-hdr-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.silt-hdr-logo { width: 34px; height: 34px; object-fit: contain; }
+.silt-hdr-brand strong { display: block; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; color: var(--sg-text); }
+.silt-hdr-brand small { display: block; font-size: 11px; font-weight: 500; color: var(--sg-text-2); }
+.silt-hdr-title { text-align: center; }
+.silt-hdr-title h2 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: 0.01em; color: var(--sg-text); }
+.silt-hdr-title small { display: block; margin-top: 1px; font-size: 11.5px; font-weight: 500; color: var(--sg-accent-2); }
+.silt-pro-top-bar .silt-pro-toolbar {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  background: none;
+  border: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.silt-hdr-meta { display: flex; align-items: center; gap: 10px; margin-right: 6px; font-size: 11px; color: var(--sg-text-2); white-space: nowrap; }
+.silt-hdr-area b { color: var(--sg-text); }
+.silt-hdr-sync { display: inline-flex; align-items: center; gap: 5px; }
+.silt-hdr-sync i { width: 7px; height: 7px; border-radius: 50%; background: var(--sg-muted); }
+.silt-hdr-sync[data-state="synced"] i { background: var(--sg-pos); box-shadow: 0 0 6px var(--sg-pos); }
+.silt-hdr-sync[data-state="syncing"] i { background: var(--sg-warn); animation: silt-pulse 1s ease-in-out infinite; }
+@keyframes silt-pulse { 50% { opacity: 0.35; } }
+.silt-pro-overlay .silt-pro-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--sg-border);
+  background: var(--sg-second);
+  color: var(--sg-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.silt-pro-overlay .silt-pro-btn:hover { background: var(--sg-hover); }
+.silt-pro-overlay .silt-pro-btn--toggle.active {
+  background: rgba(0, 229, 240, 0.18);
+  border-color: var(--sg-accent);
+  color: var(--sg-accent);
+}
+.silt-pro-overlay .silt-pro-btn--danger:hover { background: rgba(255, 107, 69, 0.35); border-color: var(--sg-neg); }
+
+/* Dashboard: the ONLY collapsible part; the 3D scene behind keeps its full size */
+.silt-pro-overlay .silt-pro-dashboard {
+  margin: 0 12px 10px;
+  padding: 0;
+  border-radius: 14px;
+  max-height: none;
+  overflow: hidden;
+  gap: 0;
+}
+.silt-dash-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--sg-border);
+}
+.silt-dash-head h3 { margin: 0; font-size: 20px; font-weight: 700; color: var(--sg-text); }
+.silt-dash-toggle {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1.5px solid var(--sg-accent);
+  background: transparent;
+  color: var(--sg-accent);
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+.silt-dash-toggle:hover { background: rgba(0, 229, 240, 0.14); }
+.silt-dash-toggle svg { transition: transform 0.3s ease; }
+.silt-pro-dashboard.is-collapsed .silt-dash-toggle svg { transform: rotate(180deg); }
+.silt-pro-dashboard.is-collapsed .silt-dash-head { border-bottom-color: transparent; }
+.silt-dash-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 12px 10px;
+  max-height: min(46vh, 500px);
+  overflow: hidden;
+  opacity: 1;
+  transition: max-height 0.35s ease, padding 0.35s ease, opacity 0.25s ease;
+}
+.silt-pro-dashboard.is-collapsed .silt-dash-body { max-height: 0; padding-top: 0; padding-bottom: 0; opacity: 0; pointer-events: none; }
+
+/* KPI cards: exactly four */
+.silt-pro-overlay .silt-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.silt-pro-overlay .silt-summary .silt-kpi {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  background: var(--sg-kpi);
+  border: 1px solid var(--sg-border);
+  min-width: 0;
+}
+.silt-kpi__ico { display: grid; place-items: center; color: var(--sg-accent); font-style: normal; }
+.silt-pro-overlay .silt-summary .silt-kpi span { display: block; font-size: 12px; font-weight: 600; color: var(--sg-text-2); text-transform: none; }
+.silt-pro-overlay .silt-summary .silt-kpi b { display: block; margin: 0; font-size: 26px; font-weight: 700; line-height: 1.1; color: var(--sg-text); white-space: nowrap; }
+.silt-pro-overlay .silt-summary .silt-kpi em { display: block; font-size: 11px; font-style: normal; color: var(--sg-muted); }
+
+/* Filters */
+.silt-pro-overlay .silt-controls { gap: 6px 12px; }
+.silt-pro-overlay .silt-year-btn,
+.silt-pro-overlay .silt-month-btn,
+.silt-pro-overlay .silt-play button,
+.silt-pro-overlay .silt-area-btn {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--sg-border);
+  background: var(--sg-second);
+  color: var(--sg-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.silt-pro-overlay .silt-year-btn.active,
+.silt-pro-overlay .silt-month-btn.active,
+.silt-pro-overlay .silt-play button.is-on,
+.silt-pro-overlay .silt-area-btn.active {
+  background: rgba(0, 229, 240, 0.18);
+  border-color: var(--sg-accent);
+  color: var(--sg-accent);
+}
+.silt-pro-overlay .silt-play select { height: 26px; background: var(--sg-second); border-color: var(--sg-border); color: var(--sg-text); }
+
+/* Three graphs in glass containers, each with its own maximize */
+.silt-pro-overlay .silt-three .dashboard-panel {
+  background: var(--sg-chart);
+  border: 1px solid var(--sg-border);
+  border-radius: 12px;
+  padding: 7px 10px;
+}
+.silt-pro-overlay .silt-three .panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--sg-text);
+  border-bottom: 1px solid rgba(102, 226, 244, 0.14);
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+}
+.silt-chart-max {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid var(--sg-border);
+  background: transparent;
+  color: var(--sg-accent);
+  cursor: pointer;
+}
+.silt-chart-max:hover { background: var(--sg-hover); }
+.silt-pro-overlay .silt-hist-tick { fill: var(--sg-text-2); font-size: 10.5px; }
+.silt-pro-overlay .silt-hist-ylabel,
+.silt-pro-overlay .silt-hist-axis { fill: var(--sg-text-2); font-size: 11px; font-weight: 600; }
+.silt-hist-peak { fill: var(--sg-warn); font-size: 10px; font-weight: 700; }
+.silt-pro-overlay .chart-legend-row span { font-size: 11px; color: var(--sg-text-2); }
+
+/* Maximized chart overlay (the live chart panel is moved in, then back) */
+.silt-chart-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  background: rgba(2, 14, 22, 0.45);
+  pointer-events: auto;
+}
+.silt-chart-modal[hidden] { display: none !important; }
+.silt-chart-modal__card {
+  position: relative;
+  width: min(1180px, 92vw);
+  max-height: 86vh;
+  padding: 14px 16px;
+  border-radius: 16px;
+}
+.silt-chart-modal__close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 2;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--sg-border);
+  background: var(--sg-second);
+  color: var(--sg-text);
+  font-size: 18px;
+  cursor: pointer;
+}
+.silt-chart-modal .dashboard-panel.is-maximized { background: transparent; border: none; padding: 0; }
+.silt-chart-modal .dashboard-panel.is-maximized .panel-header { font-size: 18px; padding-right: 44px; }
+.silt-chart-modal .dashboard-panel.is-maximized .silt-chart-max { display: none; }
+.silt-chart-modal .silt-hist-svg { width: 100%; height: min(62vh, 560px) !important; }
+.silt-chart-modal .silt-spatial-wrap { height: min(62vh, 560px) !important; flex-basis: auto !important; }
+.silt-chart-modal .silt-spatial-wrap canvas { width: 100%; height: 100%; object-fit: contain; }
+
+/* Monthly comparison: compact glass cards, sign + arrow always shown */
+.silt-pro-overlay .silt-compare { grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; }
+.silt-pro-overlay .silt-compare-card {
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: var(--sg-second);
+  border: 1px solid var(--sg-border);
+}
+.silt-pro-overlay .silt-compare-card span { font-size: 10.5px; font-weight: 600; color: var(--sg-muted); text-transform: none; }
+.silt-pro-overlay .silt-compare-card b { font-size: 13px; font-weight: 700; }
+.silt-pro-overlay .silt-compare-card.is-up b { color: var(--sg-neg); }
+.silt-pro-overlay .silt-compare-card.is-down b { color: var(--sg-pos); }
+.silt-pro-overlay .silt-compare-note { font-size: 11px; color: var(--sg-text-2); }
+
+/* Tooltip in the same glass */
+.silt-chart-tooltip {
+  background: rgba(8, 39, 55, 0.92) !important;
+  border: 1px solid rgba(102, 226, 244, 0.28) !important;
+  backdrop-filter: blur(10px);
+  border-radius: 9px !important;
+  z-index: 1300 !important;
+}
+
+/* 1600 × 900 and 1366 × 768: tighter, nothing clipped, no inner scrolling */
+@media (max-height: 920px) {
+  .silt-hdr-title h2 { font-size: 19px; }
+  .silt-pro-overlay .silt-summary .silt-kpi { padding: 6px 10px; }
+  .silt-pro-overlay .silt-summary .silt-kpi b { font-size: 19px; }
+  .silt-dash-head { padding: 5px 12px; }
+  .silt-dash-head h3 { font-size: 15px; }
+  .silt-pro-overlay .silt-three .silt-hist-svg { height: 108px; }
+  .silt-pro-overlay .silt-three .silt-spatial-wrap { height: 108px; flex-basis: 108px; }
+  .silt-pro-overlay .silt-compare-card { padding: 3px 7px; }
+}
+@media (max-width: 1500px) {
+  .silt-hdr-brand small, .silt-hdr-updated { display: none; }
+  .silt-pro-overlay .silt-pro-btn { padding: 0 8px; font-size: 11px; }
+  .silt-pro-overlay .silt-compare { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+/* Header never overlaps: buttons stay on one line; narrower screens give the title a flexible column */
+.silt-pro-overlay .silt-pro-btn { white-space: nowrap; }
+.silt-hdr-title { min-width: 0; }
+.silt-hdr-title h2, .silt-hdr-title small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1500px) {
+  .silt-pro-top-bar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; }
+  .silt-hdr-title { text-align: left; }
+  .silt-hdr-title h2 { font-size: 17px; }
+  .silt-hdr-title small { font-size: 10.5px; }
+  .silt-hdr-sync span { display: none; }
+  .silt-hdr-meta { gap: 8px; margin-right: 2px; }
+}
+
+/* KPI text blocks: no inner box (an older .silt-summary div rule styled nested divs) */
+.silt-pro-overlay .silt-summary .silt-kpi > div { background: none; border: none; padding: 0; border-radius: 0; box-shadow: none; }
+/* Charts: fill the panel width, readable height */
+.silt-pro-overlay .silt-three .silt-hist-svg { width: 100%; height: 160px; }
+.silt-pro-overlay .silt-three .silt-spatial-wrap { height: 160px; flex-basis: 160px; }
+@media (max-height: 920px) {
+  .silt-pro-overlay .silt-three .silt-hist-svg { height: 116px; }
+  .silt-pro-overlay .silt-three .silt-spatial-wrap { height: 116px; flex-basis: 116px; }
+}
+
+/* ── Compact vertical layout: 3D ≈ 33% of the space below the header, dashboard gets the rest.
+   The dashboard body has a share-based height but never less than its content (min-content),
+   so nothing is clipped; extra height goes to the three charts. ── */
+.silt-pro-overlay { --silt-dash-share: 0.67; --silt-chart-min: 132px; }
+.silt-pro-top-bar { margin: 6px 8px 0; padding: 6px 12px; }
+.silt-pro-overlay .silt-pro-dashboard { margin: 0 8px 6px; flex: 0 0 auto; }
+.silt-dash-head { height: 36px; box-sizing: border-box; padding: 0 10px; }
+.silt-dash-head h3 { font-size: 17px; }
+.silt-pro-overlay .silt-dash-body {
+  box-sizing: border-box;
+  gap: 6px;
+  padding: 8px 10px;
+  height: calc((100dvh - var(--silt-view-top, 60px)) * var(--silt-dash-share) - 44px);
+  min-height: min-content;
+  max-height: none;
+  overflow: hidden;
+  transition: height 0.35s ease, padding 0.35s ease, opacity 0.25s ease;
+}
+.silt-pro-overlay .silt-pro-dashboard.is-collapsed .silt-dash-body { height: 0; min-height: 0; padding-top: 0; padding-bottom: 0; }
+
+/* KPI cards ~64–72 px, one row of four */
+.silt-pro-overlay .silt-summary { margin: 0; padding: 0; gap: 8px; flex: 0 0 auto; }
+.silt-pro-overlay .silt-summary .silt-kpi { padding: 8px 10px; min-height: 60px; box-sizing: border-box; }
+.silt-pro-overlay .silt-summary .silt-kpi b { font-size: 22px; }
+
+/* Filters + playback: two compact rows (areas · status | year · month · playback) */
+.silt-pro-overlay .silt-controls {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-areas: "areas status status" "years months play";
+  align-items: center;
+  gap: 4px 10px;
+}
+.silt-pro-overlay .silt-hist-areas { grid-area: areas; width: auto; flex-wrap: nowrap; gap: 4px; }
+.silt-pro-overlay .silt-hist-status { grid-area: status; width: auto; min-width: 0; text-align: right; font-size: 11px; color: var(--sg-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.silt-pro-overlay .silt-hist-years { grid-area: years; flex-wrap: nowrap; gap: 4px; }
+.silt-pro-overlay .silt-hist-months { flex-wrap: nowrap; gap: 3px; }
+.silt-pro-overlay .silt-play { flex-wrap: nowrap; gap: 4px; margin-left: auto; }
+.silt-pro-overlay .silt-year-btn,
+.silt-pro-overlay .silt-month-btn,
+.silt-pro-overlay .silt-play button,
+.silt-pro-overlay .silt-area-btn { height: 28px; padding: 0 8px; }
+.silt-pro-overlay .silt-play select { height: 28px; }
+.silt-pro-overlay .silt-hist-months { grid-area: months; }
+.silt-pro-overlay .silt-play { grid-area: play; justify-self: end; }
+
+/* Charts row takes the remaining height; comparison row sits under it */
+.silt-pro-overlay .silt-three {
+  flex: 1 1 auto;
+  min-height: 0;
+  grid-template-rows: minmax(var(--silt-chart-min), 1fr) auto;
+  align-items: stretch;
+  gap: 6px;
+}
+.silt-pro-overlay .silt-three .dashboard-panel { display: flex; flex-direction: column; min-height: 0; padding: 6px 10px; }
+.silt-pro-overlay .silt-three .panel-header { font-size: 14px; margin-bottom: 3px; padding-bottom: 3px; flex: 0 0 auto; }
+.silt-pro-overlay .silt-chart-max { width: 24px; height: 24px; }
+#silt-month-volume, #silt-month-class { position: relative; flex: 1 1 0; min-height: 96px; }
+#silt-month-volume > .silt-hist-svg, #silt-month-class > .silt-hist-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#silt-month-volume > .silt-chart-loader, #silt-month-class > .silt-chart-loader { min-height: 0; height: 100%; }
+.silt-pro-overlay .silt-three .silt-spatial-wrap { flex: 1 1 0; height: auto; max-height: none; min-height: 96px; }
+.silt-pro-overlay .silt-three .silt-spatial-wrap canvas { max-height: none; }
+.silt-pro-overlay .silt-three .chart-legend-row { flex: 0 0 auto; margin-top: 3px; padding-top: 3px; gap: 4px 10px; }
+.silt-pro-overlay .silt-hist-tick { font-size: 11px; }
+
+/* Nine comparison cards in one row; titles may wrap to two lines, values never clip */
+.silt-pro-overlay .silt-three .silt-compare,
+.silt-pro-overlay .silt-compare { grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; }
+.silt-pro-overlay .silt-compare-card { min-height: 50px; padding: 5px 7px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.silt-pro-overlay .silt-compare-card span { line-height: 1.15; white-space: normal; }
+.silt-pro-overlay .silt-compare-card b { margin-top: 2px; font-size: 13px; white-space: nowrap; }
+.silt-pro-overlay .silt-compare-note { font-size: 11px; line-height: 1.2; }
+
+/* Modal: the maximized chart host gets a real height so it is redrawn large */
+.silt-chart-modal #silt-month-volume, .silt-chart-modal #silt-month-class { flex: 0 0 auto; height: min(62vh, 560px); }
+.silt-chart-modal .silt-hist-svg { height: 100% !important; }
+
+@media (max-height: 920px) {
+  .silt-pro-overlay { --silt-chart-min: 120px; }
+  .silt-pro-overlay .silt-summary .silt-kpi { padding: 6px 10px; min-height: 54px; }
+  .silt-pro-overlay .silt-summary .silt-kpi b { font-size: 19px; }
+  .silt-pro-overlay .silt-three .silt-spatial-wrap { height: auto; flex-basis: 0; }
+  .silt-pro-overlay .silt-three .silt-hist-svg { height: 100%; }
+  .silt-pro-overlay .silt-compare-card { min-height: 46px; padding: 4px 6px; }
+}
+@media (max-width: 1500px) {
+  .silt-pro-overlay .silt-compare { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+  .silt-pro-overlay .silt-compare-card span { font-size: 10px; }
+  .silt-pro-overlay .silt-compare-card b { font-size: 12px; }
+  .silt-pro-overlay .silt-year-btn, .silt-pro-overlay .silt-month-btn, .silt-pro-overlay .silt-play button { padding: 0 6px; font-size: 11.5px; }
+}
+/* Spatial map: the canvas's intrinsic pixel height must not set the dashboard's minimum height */
+.silt-pro-overlay .silt-three .silt-spatial-wrap { position: relative; }
+.silt-pro-overlay .silt-three .silt-spatial-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.silt-chart-modal .silt-spatial-wrap { position: relative; }

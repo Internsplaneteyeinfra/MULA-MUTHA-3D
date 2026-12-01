@@ -1386,9 +1386,14 @@ export function mountUI(root, {
 
   function toggleFloodBar(force) {
     const open = force ?? !state.showFloodBar;
-    // Opening Flood closes Rainfall panel UI (sim session can keep running in state).
-    if (open && state.showRainfallBar) toggleRainfallBar(false);
+    // Flood = API Flood Simulation dock + flood view of the running rainfall simulation.
+    // The rainfall panel stays open with its inputs and playback untouched.
+    const wasOpen = !!state.showFloodBar;
     state.showFloodBar = open;
+    // Flood off → normal river view: hide the hydraulic flood sheet (simulation keeps running).
+    if (open) state.floodSheetHidden = false;
+    else if (wasOpen) state.floodSheetHidden = true;
+    rainfallPanel.setFloodView?.(open && state.showRainfallBar);
     nav.setFloodPressed?.(open);
     root.classList.toggle("flood-sim-open", !!open);
     syncFloodDockVisibility();
@@ -1413,13 +1418,16 @@ export function mountUI(root, {
       root.classList.remove("api-flood-mode");
     }
     rainfallPanel.placeRelativeToFlood?.();
+    // Flood dock children lay out a frame later — place the rain panel again then.
+    requestAnimationFrame(() => rainfallPanel.placeRelativeToFlood?.());
   }
 
   function toggleRainfallBar(force) {
     const open = force ?? !state.showRainfallBar;
-    // Opening Rainfall closes Flood UI (Flood APIs stay independent).
-    if (open && state.showFloodBar) toggleFloodBar(false);
+    // Rainfall and Flood can be open together (flood view of the rainfall simulation).
     state.showRainfallBar = open;
+    if (open) state.floodSheetHidden = false;
+    rainfallPanel.setFloodView?.(open && state.showFloodBar);
     nav.setRainfallPressed?.(open);
     root.classList.toggle("rainfall-sim-open", !!open);
     if (open) {

@@ -87,7 +87,7 @@ export const PHASE_STATUSES = Object.freeze({
  * @property {number} depthMm
  * @property {number} durationHours
  * @property {number} simulationPeriodHours
- * @property {"uniform"|"front-loaded"|"center-peaked"|"back-loaded"} [distribution]
+ * @property {"uniform"|"front-loaded"|"center-peaked"|"back-loaded"|"intermittent"} [distribution]
  * @property {number} [baseflowM3s]
  * @property {number} [dtHours]
  * @property {number|null} [recessionHours]  null = auto from UH / stabilize
@@ -115,7 +115,7 @@ export function normalizeRainfallInput(raw = {}) {
     durationHours,
     clamp(Number(raw.simulationPeriodHours) || durationHours, 1, 168),
   );
-  const distributions = ["uniform", "front-loaded", "center-peaked", "back-loaded"];
+  const distributions = ["uniform", "front-loaded", "center-peaked", "back-loaded", "intermittent"];
   const distribution = distributions.includes(raw.distribution) ? raw.distribution : "uniform";
   const baseflowM3s = Number.isFinite(Number(raw.baseflowM3s))
     ? clamp(Number(raw.baseflowM3s), 0, 3000)

@@ -468,6 +468,70 @@ export function createSiltAreaTool() {
     }
   }
 
+  /**
+   * Elevated oblique view. The polygon centroid stays the target.
+   * Distance comes from the real P1–P4 extent so all four markers fit.
+   * focus, when set, is one selected point.
+   */
+  function frameOverview(focus) {
+    const cam = window.__MM_SCENE__?.cameraSystem;
+    if (!cam?.setPose || points.length < 3) return false;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const p of points) {
+      minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+      minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z);
+    }
+    const cx = focus ? focus.x : (minX + maxX) / 2;
+    const cz = focus ? focus.z : (minZ + maxZ) / 2;
+    const diag = Math.hypot(maxX - minX, maxZ - minZ);
+    const span = focus ? Math.max(diag * 0.46, 18) : Math.max(diag, 26);
+    const fov = 40;
+    const fit = span / 0.58;
+    const distance = fit / (2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2));
+    const elev = THREE.MathUtils.degToRad(46);
+    const horiz = distance * Math.cos(elev);
+    const vert = distance * Math.sin(elev);
+    const bed = bedSceneY(cx, cz);
+    const controls = cam.controls;
+    if (controls?.mouseButtons && THREE.MOUSE) {
+      controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+      controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+      controls.enablePan = true;
+      controls.enableZoom = true;
+      controls.enableRotate = true;
+    }
+    return cam.setPose(
+      new THREE.Vector3(cx + horiz * 0.28, bed + vert, cz + horiz),
+      new THREE.Vector3(cx, bed + 1.6, cz),
+      { releaseControls: true, lockControls: false, fov },
+    );
+  }
+
+  const sceneCanvas = document.getElementById("scene");
+  sceneCanvas?.addEventListener("dblclick", (event) => {
+    if (!active || points.length < MAX_POINTS) return;
+    if (event.target?.closest?.("button, a, input, select, textarea, .silt-pro-dashboard, .silt-pro-top-bar, .silt-chart-modal")) return;
+    const cam = window.__MM_SCENE__?.camera;
+    const rect = sceneCanvas.getBoundingClientRect();
+    if (!cam || rect.width < 2) {
+      frameOverview(null);
+      return;
+    }
+    const sx = event.clientX - rect.left;
+    const sy = event.clientY - rect.top;
+    let best = -1;
+    let bestD = 36;
+    for (let i = 0; i < points.length; i++) {
+      tmpV.set(points[i].x, LINE_Y, points[i].z).project(cam);
+      if (tmpV.z > 1) continue;
+      const px = (tmpV.x * 0.5 + 0.5) * rect.width;
+      const py = (-tmpV.y * 0.5 + 0.5) * rect.height;
+      const d = Math.hypot(px - sx, py - sy);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    frameOverview(best >= 0 ? points[best] : null);
+  });
+
   async function runAnalysis(opts = {}) {
     const id = ++runId;
     const scene = window.__MM_SCENE__;
@@ -485,24 +549,7 @@ export function createSiltAreaTool() {
       drawOutline(res.ring, true);
       if (res.clip) buildOverlay(res.clip);
       if (res.hotspots?.length) buildHotspots(res.hotspots);
-      if (!opts.keepCamera && points.length >= 3 && window.__MM_SCENE__?.cameraSystem?.setPose) {
-        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-        for (const p of points) {
-          minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
-          minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z);
-        }
-        const cx = (minX + maxX) / 2;
-        const cz = (minZ + maxZ) / 2;
-        const diag = Math.hypot(maxX - minX, maxZ - minZ);
-        const dist = Math.max(diag * 0.85, 18);
-        const bed = bedSceneY(cx, cz);
-        const yOff = Math.max(6, dist * 0.35);
-        const zOff = Math.max(8, dist * 0.55);
-        window.__MM_SCENE__.cameraSystem.setPose(
-          new THREE.Vector3(cx, bed + yOff, cz + zOff),
-          new THREE.Vector3(cx, bed + 0.4, cz)
-        );
-      }
+      if (!opts.keepCamera && points.length >= 3) frameOverview(null);
       emit();
     } catch (err) {
       if (id !== runId) return;
@@ -686,8 +733,10 @@ export function createSiltAreaTool() {
       if (!markers[i].visible) continue;
       const m = markers[i].position;
       markers[i].scale.setScalar((MARKER_PX * wpp) / 1.6);
-      labels[i].scale.set(BADGE_PX * 2 * wpp, BADGE_PX * wpp, 1);
-      labels[i].position.set(m.x + up.x, LINE_Y, m.z + up.z);
+      const lift = Math.max(1.4, MARKER_PX * wpp);
+      markers[i].position.y = LINE_Y + lift;
+      labels[i].scale.set(BADGE_PX * 2.2 * wpp, BADGE_PX * 1.15 * wpp, 1);
+      labels[i].position.set(m.x + up.x * 1.6, LINE_Y + lift * 2.4, m.z + up.z * 1.6);
     }
     for (const s of hotspotSprites) {
       const k = BADGE_PX * wpp * (s.userData.selected ? 1.3 : 1);
@@ -758,6 +807,9 @@ export function createSiltAreaTool() {
       if (overlay) {
           overlay.userData.popupTargetY = 0;
         }
+    },
+    frameSiltOverview() {
+      frameOverview(null);
     },
     editSiltAnalysis: () => {
       reset({ silent: true });

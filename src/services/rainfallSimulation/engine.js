@@ -290,6 +290,8 @@ function buildRainfallPulses(cfg, dt) {
     if (cfg.distribution === "front-loaded") profile = 2 * (1 - position);
     else if (cfg.distribution === "back-loaded") profile = 2 * position;
     else if (cfg.distribution === "center-peaked") profile = 2 * (1 - Math.abs(2 * position - 1));
+    // Three equal bursts with dry spells between them (weights are renormalised to the total depth).
+    else if (cfg.distribution === "intermittent") profile = Math.floor(position * 6) % 2 === 0 ? 1 : 0;
     const weight = Math.max(0, profile) * intervalHours;
     weightedIntervals.push({ index: i, weight });
     totalWeight += weight;

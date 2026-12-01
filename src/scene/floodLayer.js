@@ -272,6 +272,7 @@ export function createFloodLayer(dataset) {
     let area = 0;
     let volume = 0;
     let cells = 0;
+    let maxDepthM = 0;
     let chMin = Infinity;
     let chMax = -Infinity;
     const cellA = grid.cellX * grid.cellZ;
@@ -282,6 +283,7 @@ export function createFloodLayer(dataset) {
       area += cellA;
       const depthM = Math.max(0, floodY - grid.groundY[i]) / TERRAIN_VERTICAL_EXAG;
       volume += depthM * cellA;
+      if (depthM > maxDepthM) maxDepthM = depthM;
       if (grid.side[i] < 0) leftM = Math.max(leftM, sp);
       else rightM = Math.max(rightM, sp);
       maxM = Math.max(maxM, sp);
@@ -298,6 +300,8 @@ export function createFloodLayer(dataset) {
           areaM2: area,
           areaKm2: area / 1e6,
           volumeM3: volume,
+          /** Deepest inundated cell: water-surface elevation − terrain elevation (m). */
+          maxDepthM,
           cells,
           leftM,
           rightM,

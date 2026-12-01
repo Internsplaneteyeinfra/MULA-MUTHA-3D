@@ -1,4 +1,4 @@
-import { MapPinned, Layers, CloudRain, CloudDrizzle, Settings, Ruler } from "lucide";
+import { MapPinned, Layers, CloudDrizzle, Settings, Ruler, Waves } from "lucide";
 import { state } from "../../state.js";
 import { lucideHtml } from "../icons.js";
 
@@ -57,7 +57,7 @@ export function mountNavigationControls(root, {
       <span class="map-ctrl-label">Settings</span>
     </button>
     <button type="button" class="map-ctrl-btn map-ctrl-btn--labeled toolbar-button flood-toggle-button" id="flood-btn" aria-label="Flood" aria-pressed="false" title="Flood">
-      <span class="map-ctrl-icon" aria-hidden="true">${lucideHtml(CloudRain, { size: 20, className: "map-ctrl-svg" })}</span>
+      <span class="map-ctrl-icon" aria-hidden="true">${lucideHtml(Waves, { size: 20, className: "map-ctrl-svg" })}</span>
       <span class="map-ctrl-label">Flood</span>
     </button>
     <button type="button" class="map-ctrl-btn map-ctrl-btn--labeled toolbar-button rainfall-toggle-button" id="rainfall-btn" aria-label="Rainfall Simulation" aria-pressed="false" title="Rainfall Simulation" data-tip="Rainfall Simulation">

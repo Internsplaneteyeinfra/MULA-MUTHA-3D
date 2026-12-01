@@ -7,6 +7,15 @@ import {
   validateSiltSeries,
 } from "../../services/siltMonthlySeries.js";
 
+const svgIcon = (d) =>
+  `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const KPI_ICONS = {
+  area: svgIcon('<path d="M4 7l8-4 8 4-8 4-8-4z"/><path d="M4 7v10l8 4 8-4V7"/>'),
+  volume: svgIcon('<path d="M3 17c3-2 6-2 9 0s6 2 9 0"/><path d="M3 12c3-2 6-2 9 0s6 2 9 0"/><path d="M3 7c3-2 6-2 9 0s6 2 9 0"/>'),
+  thickness: svgIcon('<path d="M12 3v18"/><path d="M8 7l4-4 4 4"/><path d="M8 17l4 4 4-4"/>'),
+  period: svgIcon('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>'),
+};
+
 /**
  * Silt history dashboard: up to four drawn areas (A–D), each with its own complete
  * Jan–Dec series for 2021–2026 (observed / predicted / modelled — see siltMonthlySeries.js).
@@ -15,7 +24,9 @@ const YEARS = SILT_YEARS;
 const AREA_IDS = ["A", "B", "C", "D"];
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const CLASS_COLORS = ["#0D5C2E", "#6B7A00", "#C2410C", "#991B1B"];
+/** Low · Moderate · High · Very High (same palette as the spatial classification map). */
+export const SILT_CLASS_UI_COLORS = ["#16C76A", "#F4C542", "#F58A27", "#E83D3D"];
+const CLASS_COLORS = SILT_CLASS_UI_COLORS;
 /** Every month is drawn in the same blue (no observed/predicted distinction shown). */
 const BAR_COLOR = "#35D9FF";
 
@@ -83,6 +94,16 @@ function ensureBound() {
   const root = document.getElementById("silt-pro-dashboard");
   if (!root) return;
   bound = true;
+  bindSiltChartHost(root);
+}
+
+/**
+ * Month clicks, playback, area/year/month buttons and chart hover for a container.
+ * Used for the dashboard and for a maximized chart overlay (same live charts, same state).
+ */
+export function bindSiltChartHost(root) {
+  if (!root || root.dataset.siltBound) return;
+  root.dataset.siltBound = "1";
   root.addEventListener("click", (event) => {
     const areaBtn = event.target.closest("[data-silt-area]");
     if (areaBtn) {
@@ -183,13 +204,19 @@ function axisMax(values) {
   return Math.ceil((max * 1.08) / step) * step;
 }
 
-function chartSvg(yLabel, ticks, body, aria) {
-  const w = 520;
-  const h = 188;
-  const left = 58;
-  const right = 10;
-  const top = 8;
-  const bottom = 34;
+/** Host size in CSS px; the chart is drawn 1:1 so it fills its panel and labels stay at their CSS size. */
+function chartBox(host) {
+  const w = Math.round(host?.clientWidth || 0);
+  const h = Math.round(host?.clientHeight || 0);
+  return w >= 160 && h >= 80 ? { w, h } : { w: 420, h: 150 };
+}
+
+function chartSvg(yLabel, ticks, body, aria, host) {
+  const { w, h } = chartBox(host);
+  const left = 52;
+  const right = 8;
+  const top = 12;
+  const bottom = 30;
   const plotW = w - left - right;
   const plotH = h - top - bottom;
   const lines = ticks.map((tick) => {
@@ -216,7 +243,14 @@ function volumeBody(left, top, plotW, plotH) {
   const sl = slots();
   const max = axisMax(sl.map((r) => r?.volumeM3));
   const y = (v) => top + plotH - Math.max(0, Math.min(1, v / max)) * plotH;
-  return sl.map((rec, i) => {
+  let peakI = -1;
+  sl.forEach((rec, i) => {
+    if (rec && fin(rec.volumeM3) && (peakI < 0 || rec.volumeM3 > sl[peakI].volumeM3)) peakI = i;
+  });
+  const peakMark = peakI >= 0
+    ? `<text x="${(left + (peakI + 0.5) * (plotW / 12)).toFixed(1)}" y="${Math.max(top + 8, y(sl[peakI].volumeM3) - 4).toFixed(1)}" class="silt-hist-peak" text-anchor="middle">▲ Peak</text>`
+    : "";
+  return peakMark + sl.map((rec, i) => {
     if (!rec || !fin(rec.volumeM3)) return "";
     const colW = plotW / 12;
     const x = left + i * colW;
@@ -349,10 +383,13 @@ function summaryHtml() {
   const area = rec?.areaM2;
   const ha = fin(area) ? (area / 10000).toFixed(2) + " ha" : "N/A";
   const when = `${MONTH_FULL[focusMonth - 1]} ${selectedYear ?? ""}`.trim();
-  return `<div><span>Area ${activeArea}</span><b>${fmtM2(area)}</b><em>${ha}</em></div>` +
-    `<div><span>Silt volume</span><b>${rec ? fmtM3(rec.volumeM3) : "N/A"}</b></div>` +
-    `<div><span>Avg thickness</span><b>${rec ? fmtM(rec.thicknessM) : "N/A"}</b></div>` +
-    `<div><span>Selected</span><b>${when}</b></div>`;
+  const card = (icon, label, value, sub = "") =>
+    `<div class="silt-kpi"><i class="silt-kpi__ico" aria-hidden="true">${icon}</i>` +
+    `<div><span>${label}</span><b>${value}</b>${sub ? `<em>${sub}</em>` : ""}</div></div>`;
+  return card(KPI_ICONS.area, `Selected Area · ${activeArea}`, fmtM2(area), ha) +
+    card(KPI_ICONS.volume, "Silt Volume", rec ? fmtM3(rec.volumeM3) : "N/A") +
+    card(KPI_ICONS.thickness, "Average Thickness", rec ? fmtM(rec.thicknessM) : "N/A") +
+    card(KPI_ICONS.period, "Selected Period", when);
 }
 
 function compareHtml() {
@@ -365,7 +402,10 @@ function compareHtml() {
   const th = prev ? cur.thicknessM - prev.thicknessM : null;
   const classCards = [0, 1, 2, 3].map((i) => {
     const d = prev ? cur.classes[i].pct - prev.classes[i].pct : null;
-    return card(`${cur.classes[i].label} share change`, d == null ? "N/A" : `${arrow(d)} ${fmtSigned(d, 1, " pp")}`, deltaKind(d));
+    // A growing Low share is beneficial (green); growing Moderate/High/Very High is adverse (orange).
+    const kind = deltaKind(d);
+    const shown = i === 0 && kind !== "flat" ? (kind === "up" ? "down" : "up") : kind;
+    return card(`${cur.classes[i].label} share change`, d == null ? "N/A" : `${arrow(d)} ${fmtSigned(d, 1, " pp")}`, shown);
   }).join("");
   const prevName = prev ? `${MONTH_FULL[prev.month - 1]} ${prev.year}` : "N/A";
   return `<p class="silt-compare-note">Compared with ${prevName}.</p>` +
@@ -411,14 +451,49 @@ function paint() {
   const compare = document.getElementById("silt-compare");
   if (summary) summary.innerHTML = summaryHtml();
   if (compare) compare.innerHTML = compareHtml();
+  drawMonthlyCharts();
+  sync3d();
+}
+
+function drawMonthlyCharts() {
   const volume = document.getElementById("silt-month-volume");
   const klass = document.getElementById("silt-month-class");
+  if (!series()) return;
   if (volume) {
     const max = axisMax(slots().map((r) => r?.volumeM3));
-    volume.innerHTML = chartSvg("Silt Volume Index (m³)", volumeTicks(max), volumeBody, "Monthly silt volume");
+    volume.innerHTML = chartSvg("Silt Volume Index (m³)", volumeTicks(max), volumeBody, "Monthly silt volume", volume);
   }
-  if (klass) klass.innerHTML = chartSvg("Classified Area (%)", percentTicks(), classBody, "Monthly silt classification");
-  sync3d();
+  if (klass) klass.innerHTML = chartSvg("Classified Area (%)", percentTicks(), classBody, "Monthly silt classification", klass);
+  watchChartSize(volume);
+  watchChartSize(klass);
+}
+
+// Redraw at the new pixel size when a chart panel is resized (window, dashboard, maximize).
+const chartSizes = new WeakMap();
+let chartRedrawQueued = false;
+const chartResize = typeof ResizeObserver === "function"
+  ? new ResizeObserver((entries) => {
+    let changed = false;
+    for (const e of entries) {
+      const { w, h } = chartBox(e.target);
+      const prev = chartSizes.get(e.target);
+      if (w === 420 && h === 150 && !(e.target.clientWidth >= 160)) continue; // hidden / collapsed: keep last drawing
+      if (!prev || Math.abs(prev.w - w) > 2 || Math.abs(prev.h - h) > 2) { chartSizes.set(e.target, { w, h }); changed = true; }
+    }
+    if (changed && !chartRedrawQueued) {
+      chartRedrawQueued = true;
+      requestAnimationFrame(() => {
+        chartRedrawQueued = false;
+        if (document.querySelector("#silt-month-volume .silt-hist-svg, #silt-month-class .silt-hist-svg")) drawMonthlyCharts();
+      });
+    }
+  })
+  : null;
+function watchChartSize(el) {
+  if (!el || !chartResize || el.dataset.siltSized) return;
+  el.dataset.siltSized = "1";
+  chartSizes.set(el, chartBox(el));
+  chartResize.observe(el);
 }
 
 async function loadArea(id, entry) {

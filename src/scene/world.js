@@ -1906,6 +1906,9 @@ export async function createWorld(canvas, dataset, tooltip, { onCoreReady } = {}
       siltAreaTool.setActive(!!on);
       return siltAreaTool.getSnapshot();
     },
+    resizeView() {
+      resize();
+    },
     setSiltAnalysisSuspended(on) {
       siltAreaTool.setSuspended(!!on);
       return siltAreaTool.getSnapshot();
@@ -2441,6 +2444,8 @@ export async function createWorld(canvas, dataset, tooltip, { onCoreReady } = {}
         floodLayer.visible = false;
         apiFloodLayer.visible = false;
       }
+      // Flood toolbar off → normal river view (stats keep updating, sheet hidden).
+      if (state.floodSheetHidden) floodLayer.visible = false;
       // River OFF / Bank Erosion mode → hide water; bed stays as ground deep view
       river.mesh.visible = waterOn;
       if (river.material) river.material.visible = waterOn;

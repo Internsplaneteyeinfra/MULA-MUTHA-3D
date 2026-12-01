@@ -9,7 +9,7 @@ class RainfallStartRequest(BaseModel):
     depth_mm: float = Field(..., ge=0, le=800, alias="depthMm")
     duration_hours: float = Field(..., ge=1, le=168, alias="durationHours")
     simulation_period_hours: Optional[float] = Field(None, ge=1, le=168, alias="simulationPeriodHours")
-    distribution: Literal["uniform", "front-loaded", "center-peaked", "back-loaded"] = "uniform"
+    distribution: Literal["uniform", "front-loaded", "center-peaked", "back-loaded", "intermittent"] = "uniform"
     baseflow_m3s: Optional[float] = Field(None, ge=0, le=3000, alias="baseflowM3s")
     dt_hours: Optional[float] = Field(0.25, alias="dtHours")
     recession_hours: Optional[float] = Field(None, alias="recessionHours")

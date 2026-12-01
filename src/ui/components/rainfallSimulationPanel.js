@@ -1,5 +1,19 @@
 import "../../styles/rainfall-simulation.css";
-import { CloudDrizzle, Info, X, Play, Pause, RotateCcw } from "lucide";
+import {
+  CloudDrizzle,
+  CloudRain,
+  Waves,
+  TrendingUp,
+  Gauge,
+  Map as MapIcon,
+  Box,
+  Maximize2,
+  Download,
+  X,
+  Play,
+  Pause,
+  RotateCcw,
+} from "lucide";
 import { lucideHtml } from "../icons.js";
 import { state } from "../../state.js";
 import {
@@ -67,11 +81,25 @@ export function mountRainfallSimulationPanel(root) {
   panel.setAttribute("aria-label", "Rainfall Simulation");
   dock.appendChild(panel);
 
+  // Compact single-screen command centre: inputs · results · graph · controls (+ timeline above
+  // the chainage ruler). No accordion, no internal scrolling.
+  const chartTabs = (active = "stage") => `
+    <div class="rainfall-chart-tabs" role="tablist">
+      <button type="button"${active === "stage" ? ' class="is-active"' : ""} data-chart="stage">Water Level</button>
+      <button type="button"${active === "discharge" ? ' class="is-active"' : ""} data-chart="discharge">Discharge</button>
+      <button type="button"${active === "rain" ? ' class="is-active"' : ""} data-chart="rain">Rainfall</button>
+      <button type="button"${active === "area" ? ' class="is-active"' : ""} data-chart="area">Flooded Area</button>
+    </div>`;
+  const hourOptions = (selected) =>
+    RAINFALL_DURATION_PRESETS.map(
+      (hours) => `<option value="${hours}"${hours === selected ? " selected" : ""}>${hours === 168 ? "7 days" : `${hours} h`}</option>`,
+    ).join("");
+  const kpi = (key, icon, label) => `
+      <div class="rain-kpi rainfall-metric" data-keep>
+        <span class="rain-kpi__ico" aria-hidden="true">${lucideHtml(icon, { size: 18 })}</span>
+        <div class="rain-kpi__txt"><span>${label}</span><strong data-m="${key}">—</strong></div>
+      </div>`;
   panel.innerHTML = `
-    <div class="rainfall-mode-row" role="group" aria-label="Rain simulation modes">
-      <button type="button" data-rain-sim="hydrograph" title="Hydrograph simulation">Hydrograph</button>
-      <button type="button" data-rain-sim="discharge" title="Discharge simulation">Discharge</button>
-    </div>
     <header class="rainfall-panel__head">
       <span class="rainfall-panel__icon" aria-hidden="true">${lucideHtml(CloudDrizzle, { size: 16 })}</span>
       <div class="rainfall-panel__titles">
@@ -79,143 +107,142 @@ export function mountRainfallSimulationPanel(root) {
         <small>Mula–Mutha River Response</small>
       </div>
       <div class="rainfall-panel__actions">
-        <button type="button" class="rainfall-icon-btn" data-act="info" aria-label="About this model" title="About this model">
-          ${lucideHtml(Info, { size: 13 })}
-        </button>
+        <div class="rainfall-status" data-status="READY" data-el="status">READY</div>
         <button type="button" class="rainfall-icon-btn" data-act="close" aria-label="Close panel" title="Close">
           ${lucideHtml(X, { size: 13 })}
         </button>
       </div>
     </header>
-    <div class="rainfall-status" data-status="READY" data-el="status">READY</div>
-    <div class="rainfall-status rainfall-status--couple" data-status="READY" data-el="couple">READY</div>
 
-    <div class="rainfall-section">
-      <p class="rainfall-section__label">Rainfall Event</p>
-      <div class="rainfall-field">
-        <div class="rainfall-field__row"><span>Total rainfall</span><b data-el="depth-label">10.0 mm</b></div>
+    <section class="rain-card rain-inputs" aria-label="Scenario inputs">
+      <h3>Scenario Inputs</h3>
+      <div class="rain-slider">
+        <div class="rain-slider__row"><span>Total rainfall</span><b data-el="depth-label">10.0 mm</b><small>0–800 mm</small></div>
         <input type="range" min="0" max="800" step="0.1" value="36" data-el="depth" aria-label="Total rainfall in millimetres" />
       </div>
-      <div class="rainfall-field">
-        <div class="rainfall-field__row"><span>Rainfall duration</span><b data-el="dur-label">6.0 h</b></div>
-        <select data-el="dur" aria-label="Rainfall event duration">
-          ${RAINFALL_DURATION_PRESETS.map((hours) => `<option value="${hours}"${hours === 6 ? " selected" : ""}>${hours === 168 ? "7 days" : `${hours} hours`}</option>`).join("")}
-        </select>
+      <div class="rain-selects">
+        <label><span>Rain duration</span>
+          <select data-el="dur" aria-label="Rainfall event duration">${hourOptions(6)}</select></label>
+        <label><span>Simulation period</span>
+          <select data-el="period" aria-label="Simulation period">${hourOptions(24)}</select></label>
+        <label><span>Pattern</span>
+          <select data-el="distribution" aria-label="Rainfall time distribution">
+            <option value="uniform">Uniform</option>
+            <option value="back-loaded">Increasing</option>
+            <option value="front-loaded">Decreasing</option>
+            <option value="intermittent">Intermittent</option>
+            <option value="center-peaked">Center-peaked</option>
+          </select></label>
       </div>
-      <div class="rainfall-field">
-        <div class="rainfall-field__row"><span>Simulation period</span><b data-el="period-label">24 h</b></div>
-        <select data-el="period" aria-label="Simulation period">
-          ${RAINFALL_DURATION_PRESETS.map((hours) => `<option value="${hours}"${hours === 24 ? " selected" : ""}>${hours === 168 ? "7 days" : `${hours} hours`}</option>`).join("")}
-        </select>
-      </div>
-      <div class="rainfall-field">
-        <div class="rainfall-field__row"><span>Rainfall pattern</span></div>
-        <select data-el="distribution" aria-label="Rainfall time distribution">
-          <option value="uniform">Uniform</option>
-          <option value="front-loaded">Front-loaded</option>
-          <option value="center-peaked">Center-peaked</option>
-          <option value="back-loaded">Back-loaded</option>
-        </select>
-      </div>
-      <div class="rainfall-readout">
-        <div class="rainfall-readout__card rainfall-readout__card--wide">
-          <div class="rainfall-field__row"><span>Average intensity</span><strong data-el="intensity">6.00 mm/hr</strong></div>
-          <input type="range" min="0" max="133.3" step="0.1" value="6" data-el="intensity-control" aria-label="Average rainfall intensity in millimetres per hour" />
-        </div>
-        <div class="rainfall-readout__card"><span>Accumulated</span><strong data-el="accumulated">0.0 mm</strong></div>
-        <div class="rainfall-readout__card"><span>Current intensity</span><strong data-el="current-intensity">0.00 mm/hr</strong></div>
-        <div class="rainfall-readout__card"><span>Rain remaining</span><strong data-el="remaining">6.0 h</strong></div>
-      </div>
-    </div>
-    <div class="rainfall-section">
-      <p class="rainfall-section__label">Upstream Scenario Inflow</p>
-      <div class="rainfall-field">
-        <div class="rainfall-field__row"><span>Scenario discharge</span><b data-el="upstream-label">— m³/s</b></div>
+      <div class="rain-slider">
+        <div class="rain-slider__row"><span>Upstream discharge</span><b data-el="upstream-label">— m³/s</b><small>0–3,000 m³/s</small></div>
         <input type="range" min="0" max="3000" step="5" value="15" data-el="upstream" aria-label="Scenario upstream discharge in cubic metres per second" />
       </div>
-      <small class="rainfall-note">Scenario input only; rainfall runoff is added once downstream.</small>
-    </div>
-
-    <div class="rainfall-controls">
-      <button type="button" class="rainfall-btn rainfall-btn--primary" data-act="start">
-        ${lucideHtml(Play, { size: 12 })} Start
-      </button>
-      <button type="button" class="rainfall-btn" data-act="pause" disabled>
-        ${lucideHtml(Pause, { size: 12 })} Pause
-      </button>
-      <button type="button" class="rainfall-btn" data-act="resume" disabled>Resume</button>
-      <button type="button" class="rainfall-btn" data-act="reset" disabled>
-        ${lucideHtml(RotateCcw, { size: 12 })} Reset
-      </button>
-    </div>
-    <div class="rainfall-speed rainfall-speed--compact" role="group" aria-label="Playback speed">
-      ${PLAYBACK_SPEED_PRESETS.map(
-        (s) =>
-          `<button type="button" class="rainfall-speed__btn${s === 1 ? " is-active" : ""}" data-speed="${s}">${s}×</button>`,
-      ).join("")}
-    </div>
-
-    <div class="rainfall-section">
-      <p class="rainfall-section__label">River Response</p>
-      <div class="rainfall-metrics rainfall-metrics--primary">
-        <div class="rainfall-metric"><span>Source discharge</span><strong data-m="SrcQ">—</strong></div>
-        <div class="rainfall-metric"><span>Scenario discharge</span><strong data-m="ScenQ">—</strong></div>
-        <div class="rainfall-metric"><span>Rainfall runoff</span><strong data-m="Runoff">0 m³/s</strong></div>
-        <div class="rainfall-metric"><span>Current discharge</span><strong data-m="CombQ">—</strong></div>
-        <div class="rainfall-metric"><span>Peak discharge</span><strong data-m="PeakQ">—</strong></div>
-        <div class="rainfall-metric"><span>Water-level rise</span><strong data-m="dStage">+0.00 m</strong></div>
-        <div class="rainfall-metric"><span>Peak modelled level</span><strong data-m="PeakStage">—</strong></div>
-        <div class="rainfall-metric"><span>River water level</span><strong data-m="Stage">—</strong></div>
-        <div class="rainfall-metric"><span>River volume</span><strong data-m="VolExtra">—</strong></div>
-        <div class="rainfall-metric"><span>Floodplain volume</span><strong data-m="VolFlood">N/A</strong></div>
-        <div class="rainfall-metric"><span>Left-bank spread</span><strong data-m="Left">N/A</strong></div>
-        <div class="rainfall-metric"><span>Right-bank spread</span><strong data-m="Right">N/A</strong></div>
-        <div class="rainfall-metric"><span>Maximum spread</span><strong data-m="Spread">N/A</strong></div>
-        <div class="rainfall-metric"><span>Floodplain area</span><strong data-m="Flood" class="is-na">N/A</strong></div>
-        <div class="rainfall-metric"><span>Affected length</span><strong data-m="AffKm">—</strong></div>
+      <div class="rain-readouts">
+        <span>Avg intensity<b data-el="intensity">—</b></span>
+        <span>Accumulated<b data-el="accumulated">0.0 mm</b></span>
+        <span>Baseline Q<b data-el="baseline">—</b></span>
+        <span>Upstream inflow<b data-el="qup">—</b></span>
       </div>
-      <div class="rainfall-peak-line">
-        <span>Max water-level rise</span>
-        <strong data-m="peakDs">—</strong>
+      <input type="range" min="0" max="133.3" step="0.1" value="6" data-el="intensity-control" hidden aria-hidden="true" tabindex="-1" />
+      <span data-el="dur-label" hidden></span><span data-el="period-label" hidden></span>
+      <span data-el="current-intensity" hidden></span><span data-el="remaining" hidden></span>
+    </section>
+
+    <section class="rain-card rain-results" aria-label="Key simulation results">
+      <h3>Key Simulation Results</h3>
+      <div class="rain-kpis">
+        ${kpi("Runoff", CloudRain, "Rainfall runoff")}
+        ${kpi("PeakQ", Waves, "Peak discharge")}
+        ${kpi("dStage", TrendingUp, "Water-level rise")}
+        ${kpi("Stage", Gauge, "Current water level")}
+        ${kpi("Flood", MapIcon, "Flooded area")}
+        ${kpi("VolFlood", Box, "Flood volume")}
       </div>
-      <div class="rainfall-flood-status"><span>Flood status</span><strong data-el="flood-status">Thresholds not set</strong></div>
-      <details class="rainfall-thresholds">
-        <summary>Set scenario stage thresholds</summary>
-        <small>Relative model level (m), not official warning levels. Enter all four in increasing order.</small>
-        <div class="rainfall-thresholds__grid">
-          <label>Warning <input type="number" min="0" step="0.01" data-threshold="warning" /></label>
-          <label>Moderate <input type="number" min="0" step="0.01" data-threshold="moderate" /></label>
-          <label>Major <input type="number" min="0" step="0.01" data-threshold="major" /></label>
-          <label>Severe <input type="number" min="0" step="0.01" data-threshold="severe" /></label>
+    </section>
+
+    <section class="rain-card rain-flood" aria-label="Flood intelligence">
+      <h3>Flood Intelligence</h3>
+      <div class="rain-flood__row">
+        <span class="rainfall-metric" data-keep>Max depth<strong data-m="FloodDepth">—</strong></span>
+        <span class="rainfall-metric" data-keep>Peak inundation<strong data-m="FloodPeakT">—</strong></span>
+        <span class="rainfall-metric" data-keep>Affected reach<strong data-m="AffKm">—</strong></span>
+        <span class="rainfall-metric" data-keep>Max spread<strong data-m="Spread">—</strong></span>
+      </div>
+    </section>
+
+    <section class="rain-card rainfall-graph" aria-label="River response graph">
+      <div class="rainfall-graph__head">
+        ${chartTabs("stage")}
+        <div class="rainfall-graph__tools">
+          <button type="button" class="rainfall-icon-btn" data-act="maximize" aria-label="Maximize graph" title="Maximize">${lucideHtml(Maximize2, { size: 13 })}</button>
+          <button type="button" class="rainfall-icon-btn" data-act="export" aria-label="Export graph" title="Export graph (PNG)">${lucideHtml(Download, { size: 13 })}</button>
         </div>
-      </details>
-    </div>
-
-    <div class="rainfall-section">
-      <p class="rainfall-section__label">Response Graph</p>
-      <div class="rainfall-chart-tabs" role="tablist">
-        <button type="button" class="is-active" data-chart="stage">Water level</button>
-        <button type="button" data-chart="discharge">Discharge</button>
-        <button type="button" data-chart="rain">Rain</button>
-        <button type="button" data-chart="area">Flooded area</button>
       </div>
-      <canvas class="rainfall-chart" data-el="chart" width="280" height="96" aria-label="River response graph"></canvas>
-    </div>
+      <div class="rainfall-graph__sub">
+        <strong data-el="graph-title">Water Level Hydrograph</strong>
+        <span data-el="graph-now">Now: —</span>
+        <span data-el="graph-peak">Peak: —</span>
+      </div>
+      <div class="rainfall-graph__plot">
+        <canvas class="rainfall-chart" data-el="chart" width="320" height="120" aria-label="River response graph"></canvas>
+        <div class="rainfall-tip" data-el="chart-tip" hidden></div>
+      </div>
+      <div class="rainfall-chart-legend">
+        <span class="rainfall-chart-legend__stage" data-el="graph-series">Water level</span>
+        <span data-el="graph-series2"></span>
+        <span data-el="graph-marker">Current time</span>
+      </div>
+    </section>
 
-    <div class="rainfall-info-pop" data-el="info" hidden>
-      SCENARIO ESTIMATE / UNCALIBRATED, not live or engineering-verified. Rainfall uses
-      a depth-normalized SCS-CN loss model and routed triangular unit hydrograph. The
-      upstream slider is a scenario boundary; lateral runoff is added once. Stage uses
-      assumed quasi-steady Manning parameters. Connected flood spread uses the sampled
-      FABDEM DTM, not a 2D hydraulic solver. Relative level is not MSL; local calibration,
-      surveyed sections, bridge hydraulics and verified warning thresholds are unavailable.
-    </div>
+    <footer class="rain-card rainfall-dock-controls">
+      <div class="rainfall-controls rainfall-controls--bar">
+        <button type="button" class="rainfall-btn rainfall-btn--primary" data-act="start">${lucideHtml(Play, { size: 12 })} Start</button>
+        <button type="button" class="rainfall-btn" data-act="pause" disabled>${lucideHtml(Pause, { size: 12 })} Pause</button>
+        <button type="button" class="rainfall-btn" data-act="resume" disabled>${lucideHtml(Play, { size: 12 })} Resume</button>
+        <button type="button" class="rainfall-btn" data-act="reset" disabled>${lucideHtml(RotateCcw, { size: 12 })} Reset</button>
+      </div>
+      <div class="rainfall-speed rainfall-speed--compact" role="group" aria-label="Playback speed">
+        <span class="rainfall-speed__label">Speed</span>
+        ${PLAYBACK_SPEED_PRESETS.map(
+          (s) => `<button type="button" class="rainfall-speed__btn${s === 1 ? " is-active" : ""}" data-speed="${s}">${s}×</button>`,
+        ).join("")}
+        <span class="rainfall-progress"><span data-el="panel-time">Not started</span> · <span data-el="progress-label">0%</span></span>
+      </div>
+      <div class="rainfall-progress__track" aria-hidden="true"><span data-el="progress-fill"></span></div>
+    </footer>
   `;
 
-  const el = (sel) => panel.querySelector(sel);
-  // Tiles that start without a value stay hidden until the simulation produces one.
+  const graphModal = document.createElement("div");
+  graphModal.className = "rainfall-graph-modal";
+  graphModal.hidden = true;
+  graphModal.innerHTML = `
+    <div class="rainfall-graph-modal__card" role="dialog" aria-modal="true" aria-label="Expanded river response graph">
+      <div class="rainfall-graph__head">
+        <div>
+          <strong data-el="graph-title">Water Level Hydrograph</strong>
+          <small data-el="graph-peak">Peak: —</small>
+        </div>
+        <div class="rainfall-graph__tools">
+          <span data-el="graph-now">Now: —</span>
+          <button type="button" class="rainfall-icon-btn" data-act="export" aria-label="Export graph" title="Export">${lucideHtml(Download, { size: 13 })}</button>
+          <button type="button" class="rainfall-icon-btn" data-act="close-graph" aria-label="Close expanded graph" title="Close">${lucideHtml(X, { size: 13 })}</button>
+        </div>
+      </div>
+      ${chartTabs("stage")}
+      <div class="rainfall-graph__plot rainfall-graph__plot--max">
+        <canvas class="rainfall-chart" data-el="chart-max" width="880" height="420" aria-label="Expanded river response graph"></canvas>
+        <div class="rainfall-tip" data-el="chart-tip" hidden></div>
+      </div>
+    </div>`;
+  root.appendChild(graphModal);
+
+  const el = (sel) => panel.querySelector(sel) || graphModal.querySelector(sel);
+  const all = (sel) => [...panel.querySelectorAll(sel), ...graphModal.querySelectorAll(sel)];
   panel.querySelectorAll(".rainfall-metric strong[data-m]").forEach((node) => {
-    if (node.textContent.trim() === "N/A") node.closest(".rainfall-metric").style.display = "none";
+    const tile = node.closest(".rainfall-metric");
+    if (tile?.hasAttribute("data-keep")) return;
+    if (node.textContent.trim() === "N/A") tile.style.display = "none";
   });
   const depthInput = el('[data-el="depth"]');
   const intensityInput = el('[data-el="intensity-control"]');
@@ -224,7 +251,6 @@ export function mountRainfallSimulationPanel(root) {
   const distributionInput = el('[data-el="distribution"]');
   const upstreamInput = el('[data-el="upstream"]');
   const chartCanvas = el('[data-el="chart"]');
-  const ctx = chartCanvas.getContext("2d");
   const timelineRange = timeline.querySelector('[data-el="timeline-range"]');
 
   let simId = state.rainfallSim?.id || null;
@@ -272,9 +298,17 @@ export function mountRainfallSimulationPanel(root) {
     const period = simulationPeriodHours();
     el('[data-el="period-label"]').textContent = period === 168 ? "7 days" : `${period} h`;
     el('[data-el="intensity"]').textContent = `${i.toFixed(2)} mm/hr`;
-    el('[data-el="upstream-label"]').textContent = `${Number(upstreamInput.value || 0).toFixed(0)} m³/s`;
+    const scenarioText = `${Number(upstreamInput.value || 0).toFixed(0)} m³/s`;
+    all('[data-el="upstream-label"]').forEach((node) => { node.textContent = scenarioText; });
+    const live = readLiveSource();
+    const baseQ = live.qChainage ?? live.qOut ?? live.qUp;
+    const baseline = el('[data-el="baseline"]');
+    if (baseline) baseline.textContent = Number.isFinite(baseQ) ? `${baseQ.toFixed(1)} m³/s` : "—";
+    const qup = el('[data-el="qup"]');
+    if (qup) qup.textContent = Number.isFinite(live.qUp) ? `${live.qUp.toFixed(1)} m³/s` : "—";
     const current = state.rainfallSim?.lastSnap;
     const elapsed = Number(current?.elapsed_hours) || 0;
+    paintProgress(current);
     el('[data-el="accumulated"]').textContent = `${Number(current?.rainfall_completed_mm || 0).toFixed(1)} mm`;
     el('[data-el="current-intensity"]').textContent = `${Number(current?.current?.rainMmHr || 0).toFixed(2)} mm/hr`;
     el('[data-el="remaining"]').textContent = `${Math.max(0, h - elapsed).toFixed(1)} h`;
@@ -289,7 +323,8 @@ export function mountRainfallSimulationPanel(root) {
     if (!Number.isFinite(areaKm2) || !Number.isFinite(tHours)) return;
     const last = areaHistory.at(-1);
     if (last && Math.abs(last.areaKm2 - areaKm2) < 1e-5 && tHours - last.tHours < 1) return;
-    areaHistory = [...areaHistory, { tHours, areaKm2 }].slice(-800);
+    const maxDepthM = Number(stats?.maxDepthM) || 0;
+    areaHistory = [...areaHistory, { tHours, areaKm2, maxDepthM }].slice(-800);
     if (state.rainfallSim) state.rainfallSim.areaHistory = areaHistory;
     if (chartMode === "area") drawChart(snap);
   }
@@ -299,8 +334,19 @@ export function mountRainfallSimulationPanel(root) {
     areaSampleFrame = requestAnimationFrame(recordFloodArea);
   }
 
+  function paintProgress(activeSnap) {
+    const total = Math.max(0.25, Number(activeSnap?.total_hours) || simulationPeriodHours());
+    const elapsed = Math.min(total, Math.max(0, Number(activeSnap?.elapsed_hours) || 0));
+    const pct = activeSnap ? Math.round((elapsed / total) * 100) : 0;
+    all('[data-el="progress-label"]').forEach((node) => { node.textContent = `${pct}%`; });
+    all('[data-el="progress-fill"]').forEach((node) => { node.style.width = `${pct}%`; });
+    const label = activeSnap ? `${elapsed.toFixed(1)} / ${total.toFixed(0)} h` : "Not started";
+    all('[data-el="panel-time"]').forEach((node) => { node.textContent = label; });
+  }
+
   function syncTimeline(snap) {
     const activeSnap = snap || state.rainfallSim?.lastSnap;
+    paintProgress(activeSnap);
     timeline.hidden = dock.hidden || !simId || !activeSnap;
     if (timeline.hidden) return;
     const total = Math.max(0.25, Number(activeSnap.total_hours) || 0.25);
@@ -364,15 +410,16 @@ export function mountRainfallSimulationPanel(root) {
   }
 
   function setMetric(key, text, na = false) {
-    const node = el(`[data-m="${key}"]`);
-    if (!node) return;
-    const missing = !!na || text === "N/A";
-    node.textContent = text;
-    node.classList.toggle("is-na", missing);
-    // River Response: a tile with no value is hidden; it reappears (and updates every
-    // simulation tick) as soon as the model produces a value.
-    const tile = node.closest(".rainfall-metric");
-    if (tile) tile.style.display = missing ? "none" : "";
+    const nodes = all(`[data-m="${key}"]`);
+    if (!nodes.length) return;
+    const missing = !!na || text === "N/A" || text === "—";
+    nodes.forEach((node) => {
+      const tile = node.closest(".rainfall-metric");
+      const keep = tile?.hasAttribute("data-keep");
+      node.textContent = missing && keep ? "—" : text;
+      node.classList.toggle("is-na", missing && !keep && text !== "—");
+      if (tile && !keep) tile.style.display = missing ? "none" : "";
+    });
   }
 
   function fmtVol(n) {
@@ -402,6 +449,18 @@ export function mountRainfallSimulationPanel(root) {
       setMetric("peakDs", `${Number(peakDs) >= 0 ? "+" : ""}${Number(peakDs).toFixed(3)} m`);
     } else {
       setMetric("peakDs", "—");
+    }
+    const peakHours = Number(peak?.tHours ?? snap?.peak_metrics?.time_hours);
+    const peakTime = el('[data-el="peak-time"]');
+    if (peakTime) peakTime.textContent = Number.isFinite(peakHours) ? `${peakHours.toFixed(1)} h` : "—";
+    const arrival = areaHistory.find((point) => point.areaKm2 > 0.0005);
+    const arrivalNode = el('[data-el="flood-arrival"]');
+    if (arrivalNode) arrivalNode.textContent = arrival ? `${arrival.tHours.toFixed(1)} h` : "—";
+    const phaseNote = el('[data-el="flood-phase"]');
+    if (phaseNote) {
+      phaseNote.textContent = phase === PHASE_STATUSES.RIVER_RECESSION
+        ? "Flood recession is underway in the current model phase."
+        : `Model phase: ${friendlyPhase(phase)}`;
     }
 
     const cur = r || sample;
@@ -434,7 +493,7 @@ export function mountRainfallSimulationPanel(root) {
     setMetric("Runoff", Number.isFinite(runoffQ) ? `${runoffQ.toFixed(1)} m³/s` : "0.0 m³/s");
     setMetric("CombQ", Number.isFinite(combinedQ) ? `${combinedQ.toFixed(1)} m³/s` : "N/A", !Number.isFinite(combinedQ));
     setMetric("dStage", `${rise >= 0 ? "+" : ""}${Number(rise).toFixed(3)} m`);
-    setMetric("Stage", Number.isFinite(stage) ? `${stage.toFixed(2)} m rel` : "N/A", !Number.isFinite(stage));
+    setMetric("Stage", Number.isFinite(stage) ? `${stage.toFixed(2)} m` : "N/A", !Number.isFinite(stage));
 
     const volX = fill?.volumeRiverM3 ?? view.volumeExtraM3;
     const aff = fill?.affectedKm ?? view.affectedLengthKm;
@@ -454,6 +513,14 @@ export function mountRainfallSimulationPanel(root) {
       areaKm2 != null ? `${areaKm2.toFixed(3)} km²` : "N/A",
       areaKm2 == null,
     );
+    // Flood intelligence: deepest wet cell now, and when the flooded area peaked.
+    const maxDepth = fill?.maxDepthM ?? inundation?.maxDepthM;
+    setMetric("FloodDepth", Number.isFinite(maxDepth) && maxDepth > 0 ? `${maxDepth.toFixed(2)} m` : "—");
+    const areaPts = state.riverFill?.series?.length
+      ? state.riverFill.series.map((p) => ({ t: Number(p.tHours), a: Number(p.areaKm2) || 0 }))
+      : areaHistory.map((p) => ({ t: p.tHours, a: p.areaKm2 }));
+    const peakPt = areaPts.reduce((best, p) => (p.a > (best?.a ?? 0) ? p : best), null);
+    setMetric("FloodPeakT", peakPt && peakPt.a > 0 ? `${peakPt.t.toFixed(1)} h` : "—");
     setMetric(
       "AffKm",
       aff != null ? `${Number(aff).toFixed(2)} km` : "N/A",
@@ -463,6 +530,7 @@ export function mountRainfallSimulationPanel(root) {
 
   function paintFloodStatus(view) {
     const node = el('[data-el="flood-status"]');
+    if (!node) return; // compact layout has no threshold panel
     const levels = ["warning", "moderate", "major", "severe"].map((key) => {
       const raw = panel.querySelector(`[data-threshold="${key}"]`).value.trim();
       const value = raw === "" ? null : Number(raw);
@@ -544,174 +612,377 @@ export function mountRainfallSimulationPanel(root) {
     }
   }
 
-  function drawChart(snap) {
-    const w = chartCanvas.width;
-    const h = chartCanvas.height;
-    ctx.clearRect(0, 0, w, h);
+  const CHARTS = {
+    stage: { title: "Water Level Hydrograph", unit: "m", color: "#5ee0f5", axis: "Water level (m)", series: "Water level" },
+    discharge: { title: "Discharge Hydrograph", unit: "m³/s", color: "#7ee0a8", axis: "Discharge (m³/s)", series: "River discharge", zeroBased: true },
+    rain: { title: "Rainfall Hyetograph", unit: "mm/hr", color: "#9ecbff", axis: "Rainfall (mm/hr)", series: "Rain intensity", zeroBased: true },
+    inflow: { title: "Inflow Hydrograph", unit: "m³/s", color: "#f0c14a", axis: "Inflow (m³/s)", series: "Inflow" },
+    area: { title: "Flooded Area", unit: "km²", color: "#f0d080", axis: "Flooded area (km²)", series: "Flooded area", zeroBased: true },
+  };
+
+  /**
+   * Adds the companion data each graph shows: water level as elevation (live baseline + rise)
+   * with the baseline line, upstream inflow next to river discharge, accumulated rainfall.
+   */
+  function decorateSeries(spec, upstreamQ) {
+    if (spec.empty || !spec.xs?.length) return spec;
+    if (chartMode === "stage") {
+      const base = Number(readLiveSource().stageRel);
+      const rises = spec.ys.slice();
+      if (!Number.isFinite(base)) return { ...spec, axis: "Water-level rise (m)", series: "Water-level rise", rises };
+      return { ...spec, ys: rises.map((r) => base + r), rises, baseline: base, baselineLabel: "Baseline level" };
+    }
+    if (chartMode === "discharge" && Number.isFinite(upstreamQ)) {
+      return {
+        ...spec,
+        series2: { ys: spec.xs.map(() => upstreamQ), color: "#f0c14a", label: "Upstream inflow", unit: "m³/s" },
+      };
+    }
+    if (chartMode === "rain") {
+      let acc = 0;
+      const ys2 = spec.xs.map((t, i) => {
+        const dt = i > 0 ? t - spec.xs[i - 1] : 0;
+        acc += (Number(spec.ys[i]) || 0) * Math.max(0, dt);
+        return acc;
+      });
+      return { ...spec, series2: { ys: ys2, color: "#c4b5fd", label: "Accumulated rainfall", unit: "mm", ownAxis: true } };
+    }
+    return spec;
+  }
+
+  function collectSeries(snap) {
+    const raw = collectSeriesRaw(snap);
+    const fill = state.riverFill?.series?.length ? state.riverFill : null;
+    const adj = getScenarioAdjustments();
+    const upstreamQ = fill
+      ? Number(fill.scenarioQ ?? fill.sourceQ)
+      : Number(snap?.meta?.input?.baseflowM3s ?? series?.meta?.input?.baseflowM3s ?? sourceBaseflow()) + (adj.dischargeDeltaM3s || 0);
+    return decorateSeries(raw, upstreamQ);
+  }
+
+  function collectSeriesRaw(snap) {
+    const meta = CHARTS[chartMode] || CHARTS.stage;
     const fillSeries = state.riverFill?.series;
     if (fillSeries?.length) {
+      const xs = fillSeries.map((p) => Number(p.tHours) || 0);
       const ys = fillSeries.map((p) => {
-        if (chartMode === "discharge") return Number(p.qIn) || 0;
+        if (chartMode === "discharge" || chartMode === "inflow") return Number(p.qIn) || 0;
         if (chartMode === "rain") return Number(p.rain) || 0;
         if (chartMode === "area") return Number(p.areaKm2) || 0;
         return Number(p.riseM) || 0;
       });
-      strokeSeries(fillSeries.map((p) => p.tHours), ys, state.riverFill.durationH || 1, state.riverFill.tHours);
-      return;
+      return {
+        ...meta,
+        xs,
+        ys,
+        xEnd: state.riverFill.durationH || xs.at(-1) || 1,
+        tNow: state.riverFill.tHours,
+        stormEnd: null,
+        empty: false,
+        depths: chartMode === "area" ? fillSeries.map((p) => Number(p.maxDepthM) || 0) : null,
+      };
     }
-    const pts =
-      series?.samples ||
-      snap?.series ||
-      previewSeries({
-        depthMm: depthMm(),
-        durationHours: durationHours(),
-        simulationPeriodHours: simulationPeriodHours(),
-        distribution: distribution(),
-        baseflowM3s: sourceBaseflow(),
-      }).samples;
     if (chartMode === "area") {
-      if (areaHistory.length > 0) {
-        strokeSeries(
-          areaHistory.map((point) => point.tHours),
-          areaHistory.map((point) => point.areaKm2),
-          snap?.total_hours || areaHistory.at(-1).tHours,
-          snap?.elapsed_hours,
-        );
-        return;
+      if (!areaHistory.length) {
+        return { ...meta, xs: [], ys: [], empty: true, note: "Connected DTM area is sampled during playback" };
       }
-      ctx.fillStyle = "rgba(180, 210, 220, 0.8)";
-      ctx.font = "11px ui-sans-serif, system-ui, sans-serif";
-      ctx.fillText("Connected DTM area is sampled during playback", 12, h / 2);
-      return;
+      return {
+        ...meta,
+        xs: areaHistory.map((point) => point.tHours),
+        ys: areaHistory.map((point) => point.areaKm2),
+        depths: areaHistory.map((point) => Number(point.maxDepthM) || 0),
+        xEnd: snap?.total_hours || areaHistory.at(-1).tHours,
+        tNow: snap?.elapsed_hours,
+        stormEnd: null,
+        empty: false,
+      };
     }
-    if (!pts?.length) return;
-
-    const stormEnd =
-      snap?.storm_end_hours ?? series?.meta?.input?.durationHours ?? durationHours();
+    const pts = series?.samples || snap?.series || previewSeries({
+      depthMm: depthMm(),
+      durationHours: durationHours(),
+      simulationPeriodHours: simulationPeriodHours(),
+      distribution: distribution(),
+      baseflowM3s: sourceBaseflow(),
+    }).samples;
+    if (!pts?.length) return { ...meta, xs: [], ys: [], empty: true, note: "No series yet" };
+    const stormEnd = snap?.storm_end_hours ?? series?.meta?.input?.durationHours ?? durationHours();
     const src = readLiveSource();
     const sourceQ = src.qChainage ?? src.qOut ?? src.qUp;
-    const scenarioBaseflow = Number(
-      snap?.meta?.input?.baseflowM3s ?? series?.meta?.input?.baseflowM3s ?? sourceBaseflow(),
-    );
+    const scenarioBaseflow = Number(snap?.meta?.input?.baseflowM3s ?? series?.meta?.input?.baseflowM3s ?? sourceBaseflow());
     const adj = getScenarioAdjustments();
-    const xs = pts.map((p) => p.tHours);
-    const ys = pts.map((p) => {
-      if (chartMode === "discharge") {
-        const runoff = Number(p.qDirect_m3s) || 0;
-        return Number.isFinite(scenarioBaseflow)
-          ? scenarioBaseflow + runoff + adj.dischargeDeltaM3s
-          : Number(p.Q_m3s) || 0;
+    return {
+      ...meta,
+      xs: pts.map((p) => p.tHours),
+      ys: pts.map((p) => {
+        if (chartMode === "discharge") {
+          const runoff = Number(p.qDirect_m3s) || 0;
+          return Number.isFinite(scenarioBaseflow) ? scenarioBaseflow + runoff + adj.dischargeDeltaM3s : Number(p.Q_m3s) || 0;
+        }
+        if (chartMode === "inflow") return Number(p.qDirect_m3s) || 0;
+        if (chartMode === "rain") return Number(p.rainMmHr) || 0;
+        return flowRiseM(sourceQ, Number(p.qDirect_m3s) || 0, adj.dischargeDeltaM3s, p.deltaStageM) + adj.stageAdjustM;
+      }),
+      xEnd: pts.at(-1)?.tHours || 1,
+      tNow: snap?.elapsed_hours,
+      stormEnd,
+      empty: false,
+    };
+  }
+
+  function paintGraphChrome(spec) {
+    const finite = spec.ys?.filter((value) => Number.isFinite(value)) || [];
+    let peakText = "Peak: —";
+    let nowText = "Now: —";
+    if (finite.length && spec.xs?.length) {
+      let peakI = 0;
+      finite.forEach((value, index) => { if (value > finite[peakI]) peakI = index; });
+      const peak = finite[peakI];
+      const peakT = spec.xs[spec.ys.indexOf(peak)];
+      const dp = chartMode === "area" ? 3 : 2;
+      peakText = `Peak: ${peak.toFixed(dp)} ${spec.unit}${Number.isFinite(peakT) ? ` (${peakT.toFixed(0)} h)` : ""}`;
+      if (chartMode === "area" && spec.depths?.length) {
+        peakText += ` · max depth ${Math.max(...spec.depths).toFixed(2)} m`;
       }
-      if (chartMode === "rain") return Number(p.rainMmHr) || 0;
-      return flowRiseM(sourceQ, Number(p.qDirect_m3s) || 0, adj.dischargeDeltaM3s, p.deltaStageM) + adj.stageAdjustM;
-    });
-    const x0 = xs[0];
-    const x1 = xs[xs.length - 1] || 1;
-    const padL = 8;
-    const padR = 8;
-    const padT = 8;
-    const padB = 14;
-    let yMin = Math.min(...ys, 0);
-    let yMax = Math.max(...ys, 0.01);
-    if (chartMode === "discharge") yMax = Math.max(yMax, 3000);
-    if (yMax === yMin) yMax = yMin + 0.01;
-    const xAt = (t) => padL + ((t - x0) / (x1 - x0)) * (w - padL - padR);
-
-    // Rain period shade
-    ctx.fillStyle = "rgba(90, 170, 220, 0.12)";
-    ctx.fillRect(xAt(x0), padT, Math.max(0, xAt(stormEnd) - xAt(x0)), h - padT - padB);
-
-    ctx.strokeStyle = "rgba(90, 160, 185, 0.25)";
-    ctx.beginPath();
-    ctx.moveTo(padL, h - padB);
-    ctx.lineTo(w - padR, h - padB);
-    ctx.stroke();
-    ctx.strokeStyle = chartMode === "discharge" ? "#7ee0a8" : chartMode === "rain" ? "#9ecbff" : "#5ee0f5";
-    ctx.lineWidth = 1.7;
-    ctx.beginPath();
-    for (let i = 0; i < pts.length; i++) {
-      const x = xAt(xs[i]);
-      const y = padT + (h - padT - padB) - ((ys[i] - yMin) / (yMax - yMin)) * (h - padT - padB);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+      if (Number.isFinite(spec.tNow)) {
+        let near = 0;
+        let best = Infinity;
+        spec.xs.forEach((t, index) => {
+          const d = Math.abs(t - spec.tNow);
+          if (d < best) { best = d; near = index; }
+        });
+        nowText = `Now: ${Number(spec.ys[near]).toFixed(2)} ${spec.unit}`;
+      }
     }
-    ctx.stroke();
-
-    // Rain end marker
-    ctx.strokeStyle = "rgba(200, 180, 255, 0.55)";
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath();
-    ctx.moveTo(xAt(stormEnd), padT);
-    ctx.lineTo(xAt(stormEnd), h - padB);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    const tNow = snap?.elapsed_hours;
-    if (Number.isFinite(tNow) && status !== SIM_STATUSES.READY) {
-      ctx.strokeStyle = "rgba(255, 210, 100, 0.9)";
-      ctx.beginPath();
-      ctx.moveTo(xAt(tNow), padT);
-      ctx.lineTo(xAt(tNow), h - padB);
-      ctx.stroke();
-    }
-
-    ctx.fillStyle = "rgba(160, 190, 205, 0.65)";
-    ctx.font = "9px ui-sans-serif, system-ui, sans-serif";
-    ctx.fillText("0 h", padL, h - 2);
-    ctx.fillText(`${x1.toFixed(0)} h`, w - padR - 22, h - 2);
-    if (chartMode === "discharge") {
-      ctx.fillStyle = "rgba(160, 190, 205, 0.78)";
-      ctx.fillText("3,000 m³/s", padL + 2, padT + 8);
-      ctx.fillText("0", padL + 2, h - padB - 2);
+    all('[data-el="graph-title"]').forEach((node) => { node.textContent = spec.title; });
+    all('[data-el="graph-peak"]').forEach((node) => { node.textContent = peakText; });
+    all('[data-el="graph-now"]').forEach((node) => { node.textContent = nowText; });
+    const seriesLabel = el('[data-el="graph-series"]');
+    if (seriesLabel) seriesLabel.textContent = spec.series;
+    const s2 = el('[data-el="graph-series2"]');
+    if (s2) {
+      const label = spec.series2?.label || spec.baselineLabel || "";
+      s2.textContent = label;
+      s2.style.setProperty("--c", spec.series2?.color || "rgba(220, 235, 245, 0.7)");
+      s2.hidden = !label;
     }
   }
 
-  function strokeSeries(xs, ys, xEnd, tNow) {
-    const w = chartCanvas.width;
-    const h = chartCanvas.height;
-    const padL = 8;
-    const padR = 8;
-    const padT = 8;
-    const padB = 14;
-    const x0 = xs[0] ?? 0;
-    const x1 = xEnd || xs[xs.length - 1] || 1;
-    let yMin = Math.min(...ys, 0);
-    let yMax = Math.max(...ys, 0.01);
-    if (yMax === yMin) yMax = yMin + 0.01;
-    const xAt = (t) => padL + ((t - x0) / Math.max(1e-6, x1 - x0)) * (w - padL - padR);
-    ctx.strokeStyle = "rgba(90, 160, 185, 0.25)";
-    ctx.beginPath();
-    ctx.moveTo(padL, h - padB);
-    ctx.lineTo(w - padR, h - padB);
-    ctx.stroke();
-    ctx.strokeStyle = chartMode === "discharge" ? "#7ee0a8" : chartMode === "rain" ? "#9ecbff" : chartMode === "area" ? "#f0d080" : "#5ee0f5";
-    ctx.lineWidth = 1.7;
-    ctx.beginPath();
-    for (let i = 0; i < xs.length; i++) {
-      const x = xAt(xs[i]);
-      const y = padT + (h - padT - padB) - ((ys[i] - yMin) / (yMax - yMin)) * (h - padT - padB);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+  function renderCanvas(canvas, spec, hoverIndex = null) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(120, canvas.clientWidth || canvas.width);
+    const h = Math.max(72, canvas.clientHeight || canvas.height);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const big = w > 520;
+    const padL = big ? 58 : 46;
+    const padR = spec.series2?.ownAxis ? (big ? 54 : 40) : 10;
+    const padT = 10;
+    const padB = big ? 30 : 24;
+    const font = big ? 12 : 10;
+    ctx.font = `${font}px Inter, ui-sans-serif, system-ui, sans-serif`;
+    ctx.fillStyle = "rgba(190, 220, 235, 0.72)";
+    ctx.fillText("Time (h)", w / 2 - 18, h - 3);
+    ctx.save();
+    ctx.translate(font, h / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = "center";
+    ctx.fillText(spec.axis || "", 0, 0);
+    ctx.restore();
+    if (spec.empty || !spec.xs?.length) {
+      ctx.fillStyle = "rgba(210, 230, 240, 0.8)";
+      ctx.fillText(spec.note || "No series yet", padL, h / 2);
+      canvas._spec = null;
+      return;
     }
-    ctx.stroke();
-    if (xs.length === 1) {
-      const y = padT + (h - padT - padB) - ((ys[0] - yMin) / (yMax - yMin)) * (h - padT - padB);
-      ctx.fillStyle = chartMode === "area" ? "#f0d080" : "#5ee0f5";
-      ctx.beginPath();
-      ctx.arc(xAt(xs[0]), y, 2.5, 0, Math.PI * 2);
-      ctx.fill();
+    const x0 = spec.xs[0] ?? 0;
+    const x1 = Math.max(x0 + 0.25, spec.xEnd || spec.xs.at(-1) || 1);
+    const vals = spec.ys.filter(Number.isFinite);
+    if (Number.isFinite(spec.baseline)) vals.push(spec.baseline);
+    if (spec.series2 && !spec.series2.ownAxis) vals.push(...spec.series2.ys.filter(Number.isFinite));
+    let yMin = Math.min(...vals);
+    let yMax = Math.max(...vals);
+    if (spec.zeroBased) yMin = Math.min(0, yMin);
+    const span = Math.max(spec.zeroBased ? 0.01 : 0.2, yMax - yMin);
+    if (!spec.zeroBased) yMin -= span * 0.12;
+    yMax += span * 0.12;
+    const plotW = w - padL - padR;
+    const plotH = h - padT - padB;
+    const xAt = (t) => padL + ((t - x0) / (x1 - x0)) * plotW;
+    const yAt = (v) => padT + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
+    // Rain window
+    if (Number.isFinite(spec.stormEnd)) {
+      ctx.fillStyle = "rgba(90, 170, 220, 0.10)";
+      ctx.fillRect(xAt(x0), padT, Math.max(0, xAt(spec.stormEnd) - xAt(x0)), plotH);
     }
-    if (Number.isFinite(tNow)) {
-      ctx.strokeStyle = "rgba(255, 210, 100, 0.9)";
+    // Grid + ticks
+    ctx.strokeStyle = "rgba(160, 210, 230, 0.14)";
+    ctx.fillStyle = "rgba(190, 220, 235, 0.78)";
+    ctx.lineWidth = 1;
+    const dec = yMax - yMin >= 50 ? 0 : yMax - yMin >= 5 ? 1 : 2;
+    for (let i = 0; i <= 4; i++) {
+      const v = yMin + ((yMax - yMin) * i) / 4;
+      const y = yAt(v);
       ctx.beginPath();
-      ctx.moveTo(xAt(tNow), padT);
-      ctx.lineTo(xAt(tNow), h - padB);
+      ctx.moveTo(padL, y);
+      ctx.lineTo(w - padR, y);
       ctx.stroke();
+      ctx.textAlign = "right";
+      ctx.fillText(v.toFixed(dec), padL - 4, y + 3);
     }
-    ctx.fillStyle = "rgba(160, 190, 205, 0.65)";
-    ctx.font = "9px ui-sans-serif, system-ui, sans-serif";
-    ctx.fillText("0 h", padL, h - 2);
-    ctx.fillText(`${x1.toFixed(0)} h`, w - padR - 22, h - 2);
+    const tStep = x1 > 96 ? 24 : x1 > 48 ? 12 : x1 > 12 ? 6 : 2;
+    ctx.textAlign = "center";
+    for (let t = 0; t <= x1 + 1e-6; t += tStep) ctx.fillText(`${t}h`, xAt(t), h - padB + font + 2);
+    ctx.textAlign = "left";
+    // Baseline
+    if (Number.isFinite(spec.baseline)) {
+      ctx.strokeStyle = "rgba(220, 235, 245, 0.55)";
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(padL, yAt(spec.baseline));
+      ctx.lineTo(w - padR, yAt(spec.baseline));
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // Secondary series
+    let y2At = null;
+    if (spec.series2) {
+      const s2 = spec.series2;
+      if (s2.ownAxis) {
+        const m2 = Math.max(0.01, ...s2.ys.filter(Number.isFinite)) * 1.1;
+        y2At = (v) => padT + plotH - (v / m2) * plotH;
+        ctx.fillStyle = s2.color;
+        ctx.textAlign = "left";
+        ctx.fillText(m2.toFixed(m2 >= 10 ? 0 : 1), w - padR + 4, padT + 8);
+        ctx.fillText("0", w - padR + 4, padT + plotH);
+      } else {
+        y2At = yAt;
+      }
+      ctx.strokeStyle = s2.color;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash(s2.ownAxis ? [] : [6, 4]);
+      ctx.beginPath();
+      spec.xs.forEach((t, i) => (i ? ctx.lineTo(xAt(t), y2At(s2.ys[i])) : ctx.moveTo(xAt(t), y2At(s2.ys[i]))));
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // Main series with soft fill
+    const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+    grad.addColorStop(0, `${spec.color}55`);
+    grad.addColorStop(1, `${spec.color}05`);
+    ctx.beginPath();
+    spec.xs.forEach((t, i) => (i ? ctx.lineTo(xAt(t), yAt(spec.ys[i])) : ctx.moveTo(xAt(t), yAt(spec.ys[i]))));
+    ctx.lineTo(xAt(spec.xs.at(-1)), padT + plotH);
+    ctx.lineTo(xAt(spec.xs[0]), padT + plotH);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.strokeStyle = spec.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    spec.xs.forEach((t, i) => (i ? ctx.lineTo(xAt(t), yAt(spec.ys[i])) : ctx.moveTo(xAt(t), yAt(spec.ys[i]))));
+    ctx.stroke();
+    // Peak
+    let peakI = 0;
+    spec.ys.forEach((value, index) => { if (value > spec.ys[peakI]) peakI = index; });
+    ctx.fillStyle = "#ff6b6b";
+    ctx.beginPath();
+    ctx.arc(xAt(spec.xs[peakI]), yAt(spec.ys[peakI]), 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    // Current time
+    if (Number.isFinite(spec.tNow)) {
+      ctx.strokeStyle = "rgba(255, 210, 100, 0.95)";
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(xAt(spec.tNow), padT);
+      ctx.lineTo(xAt(spec.tNow), padT + plotH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // Hover crosshair + highlighted point
+    if (hoverIndex != null && spec.xs[hoverIndex] != null) {
+      const hx = xAt(spec.xs[hoverIndex]);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(hx, padT);
+      ctx.lineTo(hx, padT + plotH);
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = spec.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(hx, yAt(spec.ys[hoverIndex]), 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      if (spec.series2 && y2At) {
+        ctx.fillStyle = spec.series2.color;
+        ctx.beginPath();
+        ctx.arc(hx, y2At(spec.series2.ys[hoverIndex]), 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    canvas._spec = { ...spec, xAt, yAt, unit: spec.unit };
+  }
+
+  function drawChart(snap) {
+    const spec = collectSeries(snap);
+    paintGraphChrome(spec);
+    renderCanvas(chartCanvas, spec);
+    const maxCanvas = graphModal.querySelector('[data-el="chart-max"]');
+    if (maxCanvas && !graphModal.hidden) renderCanvas(maxCanvas, spec);
+  }
+
+  function hoverText(spec, i) {
+    const f = (v, d = 2) => (Number.isFinite(Number(v)) ? Number(v).toFixed(d) : "—");
+    const rows = [`<b>${f(spec.xs[i], 1)} h</b>`];
+    if (chartMode === "stage") {
+      rows.push(`${spec.series}: ${f(spec.ys[i])} m`);
+      if (spec.rises) rows.push(`Rise: ${Number(spec.rises[i]) >= 0 ? "+" : ""}${f(spec.rises[i], 3)} m`);
+    } else if (chartMode === "discharge") {
+      rows.push(`River discharge: ${f(spec.ys[i], 1)} m³/s`);
+      if (spec.series2) {
+        rows.push(`Upstream inflow: ${f(spec.series2.ys[i], 1)} m³/s`);
+        rows.push(`Rainfall runoff: ${f(spec.ys[i] - spec.series2.ys[i], 1)} m³/s`);
+      }
+    } else if (chartMode === "area") {
+      rows.push(`Flooded area: ${f(spec.ys[i], 3)} km²`);
+      if (spec.depths) rows.push(`Max flood depth: ${f(spec.depths[i])} m`);
+    } else {
+      rows.push(`Intensity: ${f(spec.ys[i])} mm/hr`);
+      if (spec.series2) rows.push(`Accumulated: ${f(spec.series2.ys[i], 1)} mm`);
+    }
+    return rows.join("<br>");
+  }
+
+  function bindChartHover(canvas) {
+    const tip = canvas.parentElement?.querySelector("[data-el='chart-tip']");
+    if (!tip) return;
+    canvas.addEventListener("mousemove", (event) => {
+      const spec = canvas._spec;
+      if (!spec?.xs?.length) {
+        tip.hidden = true;
+        return;
+      }
+      const x = event.clientX - canvas.getBoundingClientRect().left;
+      let best = 0;
+      let bestD = Infinity;
+      spec.xs.forEach((t, index) => {
+        const d = Math.abs(spec.xAt(t) - x);
+        if (d < bestD) { bestD = d; best = index; }
+      });
+      renderCanvas(canvas, spec, best);
+      tip.hidden = false;
+      tip.innerHTML = hoverText(spec, best);
+      const px = spec.xAt(spec.xs[best]);
+      tip.style.left = `${Math.max(60, Math.min(canvas.clientWidth - 60, px))}px`;
+    });
+    canvas.addEventListener("mouseleave", () => {
+      tip.hidden = true;
+      if (canvas._spec) renderCanvas(canvas, canvas._spec);
+    });
   }
 
   function persist(snap) {
@@ -990,6 +1261,60 @@ export function mountRainfallSimulationPanel(root) {
     if (button) void stepBy(Number(button.getAttribute("data-timeline-step")));
   });
 
+  function syncChartTabs() {
+    all("[data-chart]").forEach((button) => {
+      button.classList.toggle("is-active", button.getAttribute("data-chart") === chartMode);
+    });
+  }
+
+  /**
+   * Flood view (toolbar Flood button): flood metrics + Flooded Area graph, inputs folded away.
+   * Simulation state, inputs and playback are untouched.
+   */
+  let chartBeforeFlood = null;
+  function setFloodView(on) {
+    const next = !!on;
+    if (next === panel.classList.contains("is-flood-view")) return;
+    panel.classList.toggle("is-flood-view", next);
+    if (next) {
+      chartBeforeFlood = chartMode;
+      chartMode = "area";
+    } else if (chartBeforeFlood) {
+      chartMode = chartBeforeFlood;
+      chartBeforeFlood = null;
+    }
+    if (state.rainfallSim) state.rainfallSim.chartMode = chartMode;
+    syncChartTabs();
+    drawChart(state.rainfallSim?.lastSnap || null);
+  }
+
+  function exportChart() {
+    const canvas = graphModal.hidden ? chartCanvas : graphModal.querySelector('[data-el="chart-max"]');
+    if (!canvas) return;
+    const link = document.createElement("a");
+    link.href = canvas.toDataURL("image/png");
+    link.download = `mula-mutha-${chartMode}.png`;
+    link.click();
+  }
+
+  bindChartHover(chartCanvas);
+  bindChartHover(graphModal.querySelector('[data-el="chart-max"]'));
+  graphModal.addEventListener("click", (event) => {
+    if (event.target === graphModal || event.target.closest("[data-act='close-graph']")) {
+      graphModal.hidden = true;
+      return;
+    }
+    const chart = event.target.closest("[data-chart]");
+    if (chart) {
+      chartMode = chart.getAttribute("data-chart");
+      syncChartTabs();
+      drawChart(state.rainfallSim?.lastSnap || null);
+      if (state.rainfallSim) state.rainfallSim.chartMode = chartMode;
+      return;
+    }
+    if (event.target.closest("[data-act='export']")) exportChart();
+  });
+
   const hooks = { onClose: null };
 
   function selectRainMode(id) {
@@ -1019,7 +1344,7 @@ export function mountRainfallSimulationPanel(root) {
     const chart = btn.getAttribute("data-chart");
     if (chart) {
       chartMode = chart;
-      panel.querySelectorAll("[data-chart]").forEach((b) => b.classList.toggle("is-active", b === btn));
+      syncChartTabs();
       drawChart(state.rainfallSim?.lastSnap || null);
       if (state.rainfallSim) state.rainfallSim.chartMode = chartMode;
       return;
@@ -1030,9 +1355,18 @@ export function mountRainfallSimulationPanel(root) {
       hooks.onClose?.();
       return;
     }
-    if (act === "info") {
-      const info = el('[data-el="info"]');
-      info.hidden = !info.hidden;
+    if (act === "maximize") {
+      graphModal.hidden = false;
+      syncChartTabs();
+      drawChart(state.rainfallSim?.lastSnap || null);
+      return;
+    }
+    if (act === "export") {
+      exportChart();
+      return;
+    }
+    if (act === "close-graph") {
+      graphModal.hidden = true;
       return;
     }
     if (act === "start") void onStart();
@@ -1042,21 +1376,35 @@ export function mountRainfallSimulationPanel(root) {
   });
 
   function placeRelativeToFlood() {
+    // Flood open too: sit BESIDE the flood dock at full height (stacking below it left no room —
+    // the flood dock is a full-height column), and start the timeline after the panel.
     const flood = document.getElementById("flood-left-dock");
     if (flood && !flood.hidden && state.showFloodBar) {
-      let bottom = flood.getBoundingClientRect().bottom;
+      let right = 0;
       for (const child of flood.children) {
         if (child.hidden) continue;
         const r = child.getBoundingClientRect();
-        if (r.height > 0) bottom = Math.max(bottom, r.bottom);
+        if (r.width > 0 && r.height > 0) right = Math.max(right, r.right);
       }
-      dock.style.top = `${Math.round(bottom + 10)}px`;
-      dock.classList.add("is-below-flood");
+      if (!right) right = flood.getBoundingClientRect().right;
+      dock.style.top = "";
+      dock.style.left = `${Math.round(right + 12)}px`;
+      dock.classList.add("is-beside-flood");
+      requestAnimationFrame(() => {
+        const d = dock.getBoundingClientRect();
+        timeline.style.left = d.width ? `${Math.round(d.right + 14)}px` : "";
+      });
     } else {
       dock.style.top = "";
-      dock.classList.remove("is-below-flood");
+      dock.style.left = "";
+      dock.classList.remove("is-beside-flood");
+      timeline.style.left = "";
     }
   }
+
+  window.addEventListener("resize", () => {
+    if (!dock.hidden) placeRelativeToFlood();
+  });
 
   function show() {
     dock.hidden = false;
@@ -1065,9 +1413,7 @@ export function mountRainfallSimulationPanel(root) {
     placeRelativeToFlood();
     syncLabels();
     syncSpeedButtons();
-    panel.querySelectorAll("[data-chart]").forEach((b) => {
-      b.classList.toggle("is-active", b.getAttribute("data-chart") === chartMode);
-    });
+    syncChartTabs();
     if (state.rainfallSim?.id) {
       simId = state.rainfallSim.id;
       status = state.rainfallSim.status || SIM_STATUSES.READY;
@@ -1082,9 +1428,7 @@ export function mountRainfallSimulationPanel(root) {
       if (state.rainfallSim.distribution) distributionInput.value = state.rainfallSim.distribution;
       if (state.rainfallSim.baseflowM3s != null) upstreamInput.value = String(state.rainfallSim.baseflowM3s);
       chartMode = state.rainfallSim.chartMode || "stage";
-      panel.querySelectorAll("[data-chart]").forEach((b) => {
-        b.classList.toggle("is-active", b.getAttribute("data-chart") === chartMode);
-      });
+      syncChartTabs();
       syncLabels();
       syncSpeedButtons();
       setStatus(status, phase);
@@ -1100,11 +1444,15 @@ export function mountRainfallSimulationPanel(root) {
       setStatus(SIM_STATUSES.READY, PHASE_STATUSES.READY);
       onParamsChanged();
     }
+    requestAnimationFrame(() => {
+      if (!dock.hidden) drawChart(state.rainfallSim?.lastSnap || null);
+    });
   }
 
   function hide() {
     dock.hidden = true;
     timeline.hidden = true;
+    graphModal.hidden = true;
     state.showRainfallBar = false;
     root.classList.remove("rainfall-sim-open");
   }
@@ -1128,7 +1476,10 @@ export function mountRainfallSimulationPanel(root) {
     drawChart(state.rainfallSim?.lastSnap || null);
   });
   document.addEventListener("coupled-scenario-full-reset", () => { void onReset(); });
-  window.addEventListener("resize", placeRelativeToFlood);
+  window.addEventListener("resize", () => {
+    placeRelativeToFlood();
+    if (!dock.hidden) drawChart(state.rainfallSim?.lastSnap || null);
+  });
   syncLabels();
   syncSpeedButtons();
   setStatus(SIM_STATUSES.READY, PHASE_STATUSES.READY);
@@ -1141,6 +1492,7 @@ export function mountRainfallSimulationPanel(root) {
     hide,
     isOpen,
     placeRelativeToFlood,
+    setFloodView,
     set onClose(fn) {
       hooks.onClose = fn;
     },

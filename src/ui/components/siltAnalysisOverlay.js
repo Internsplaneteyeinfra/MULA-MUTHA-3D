@@ -8,9 +8,17 @@ import {
   formatSiltValue,
   isMissingSiltValue,
 } from "./siltFormat.js";
-import { updateHistoricalSilt } from "./historicalSilt.js";
+import { updateHistoricalSilt, bindSiltChartHost, SILT_CLASS_UI_COLORS } from "./historicalSilt.js";
+import riverEyeLogoUrl from "../../assets/river-eye-logo.webp";
 
 const INSTRUCTION = "Select 4 points around the area to analyze";
+const CLASS_NAMES = ["Low", "Moderate", "High", "Very High"];
+const CLASS_LEGEND = CLASS_NAMES.map(
+  (n, i) => `<span><span class="sw" style="background:${SILT_CLASS_UI_COLORS[i]}"></span> ${n}</span>`,
+).join("");
+const maxBtn = (slot) =>
+  `<button type="button" class="silt-chart-max" data-silt-max="${slot}" title="Maximize chart" aria-label="Maximize chart">` +
+  `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button>`;
 
 export function mountSiltAnalysisOverlay(root, dataset) {
   const panel = document.createElement("div");
@@ -20,23 +28,23 @@ export function mountSiltAnalysisOverlay(root, dataset) {
 
   panel.innerHTML = `
     <div class="silt-pro-top-bar">
-      <div class="top-bar-left">
-        <div class="silt-pro-title">
-          <div style="width:18px;height:18px;background:#35D9FF;clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);margin-right:4px;"></div>
-          <div>
-            <h2>SILT AREA ANALYSIS</h2>
-            <div class="subtitle">MULA-MUTHA RIVER DIGITAL TWIN</div>
-          </div>
-        </div>
-        <div class="top-area-pill">
-          <span class="lbl">SELECTED AREA (4 POINTS)</span>
-          <span class="val">P1 \u2192 P2 \u2192 P3 \u2192 P4 \u2192 P1</span>
+      <div class="silt-hdr-brand">
+        <img src="${riverEyeLogoUrl}" alt="" class="silt-hdr-logo" />
+        <div>
+          <strong>PLANET.EYE AI</strong>
+          <small>Mula–Mutha River 3D Digital Twin</small>
         </div>
       </div>
+      <div class="silt-hdr-title">
+        <h2>Silt Area Analysis</h2>
+        <small>Sediment Dynamics &amp; Deposition</small>
+      </div>
       <div class="silt-pro-toolbar">
-        <button class="silt-pro-btn" data-silt="minimize">
-          <span>Minimize ▼</span>
-        </button>
+        <div class="silt-hdr-meta">
+          <span class="silt-hdr-area"><b id="silt-hdr-area">Area A</b> · <span id="silt-hdr-points">0/4 points</span></span>
+          <span class="silt-hdr-sync" id="silt-hdr-sync" data-state="idle"><i aria-hidden="true"></i><span>Waiting for points</span></span>
+          <span class="silt-hdr-updated" id="silt-hdr-updated">Updated —</span>
+        </div>
         <button class="silt-pro-btn" data-silt="edit">
           ${lucideHtml(MousePointerSquareDashed, { size: 14 })} <span>Edit Points</span>
         </button>
@@ -64,16 +72,14 @@ export function mountSiltAnalysisOverlay(root, dataset) {
       <ul class="legend-list" id="silt-pro-legend-list"></ul>
     </div>
 
-    
-    <div class="silt-pro-minimized-bar" id="silt-pro-minimized-bar" hidden>
-      <div class="min-content">
-        SILT ANALYSIS &nbsp;&bull;&nbsp; 4 POINTS &nbsp;&bull;&nbsp; <span id="silt-min-coverage"></span> COVERAGE
-      </div>
-      <button class="silt-pro-btn" data-silt="restore">
-        <span>RESTORE ▲</span>
-      </button>
-    </div>
     <div class="silt-pro-dashboard" id="silt-pro-dashboard" hidden>
+      <div class="silt-dash-head">
+        <h3>Silt Analysis Dashboard</h3>
+        <button type="button" class="silt-dash-toggle" data-silt="toggle-dashboard" aria-expanded="true" title="Minimize Dashboard" aria-label="Minimize Dashboard">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+        </button>
+      </div>
+      <div class="silt-dash-body">
       <div class="silt-summary" id="silt-summary"></div>
       <div class="silt-controls">
         <div class="silt-hist-areas" id="silt-hist-areas" role="group" aria-label="Silt areas"></div>
@@ -95,20 +101,29 @@ export function mountSiltAnalysisOverlay(root, dataset) {
         </div>
       </div>
       <div class="silt-three" id="silt-three">
-        <div class="dashboard-panel silt-spatial-panel">
-          <div class="panel-header"><span id="cs-title">SPATIAL SILT CLASSIFICATION</span></div>
+        <div class="dashboard-panel silt-spatial-panel" data-chart-slot="spatial">
+          <div class="panel-header"><span id="cs-title">Spatial Silt Classification</span>${maxBtn("spatial")}</div>
           <div class="silt-spatial-wrap" id="silt-spatial"></div>
           <div class="chart-legend-row" id="silt-spatial-legend"></div>
         </div>
-        <div class="dashboard-panel silt-volume-panel">
-          <div class="panel-header">MONTHLY SILT VOLUME</div>
+        <div class="dashboard-panel silt-volume-panel" data-chart-slot="volume">
+          <div class="panel-header"><span>Monthly Silt Volume</span>${maxBtn("volume")}</div>
           <div id="silt-month-volume"></div>
         </div>
-        <div class="dashboard-panel silt-class-panel">
-          <div class="panel-header">MONTHLY SILT CLASSIFICATION</div>
+        <div class="dashboard-panel silt-class-panel" data-chart-slot="class">
+          <div class="panel-header"><span>Monthly Silt Classification</span>${maxBtn("class")}</div>
           <div id="silt-month-class"></div>
+          <div class="chart-legend-row">${CLASS_LEGEND}</div>
         </div>
         <div class="silt-compare" id="silt-compare"></div>
+      </div>
+      </div>
+    </div>
+
+    <div class="silt-chart-modal" id="silt-chart-modal" hidden>
+      <div class="silt-chart-modal__card" role="dialog" aria-modal="true" aria-label="Expanded silt chart">
+        <button type="button" class="silt-chart-modal__close" data-silt="close-chart" aria-label="Close expanded chart" title="Close">×</button>
+        <div class="silt-chart-modal__body" id="silt-chart-modal-body"></div>
       </div>
     </div>
   `;
@@ -148,10 +163,35 @@ export function mountSiltAnalysisOverlay(root, dataset) {
   let active = false, snap = null, activeEdge = 0, isMinimized = false;
   const scene = () => window.__MM_SCENE__;
 
+  function syncSiltViewport() {
+    if (!document.body.classList.contains("silt-analysis-mode")) {
+      document.documentElement.style.removeProperty("--silt-view-h");
+      document.documentElement.style.removeProperty("--silt-view-top");
+      requestAnimationFrame(() => window.__MM_SCENE__?.resizeView?.());
+      return;
+    }
+    const bar = panel.querySelector(".silt-pro-top-bar")?.getBoundingClientRect();
+    const top = Math.round(bar?.bottom || 64);
+    // Header bottom first: the dashboard's share-based height is computed from it.
+    document.documentElement.style.setProperty("--silt-view-top", `${top}px`);
+    const dash = dashboard.hidden ? 0 : Math.round(dashboard.getBoundingClientRect().height);
+    const height = Math.max(160, window.innerHeight - top - dash - 6);
+    const prevH = document.documentElement.style.getPropertyValue("--silt-view-h");
+    document.documentElement.style.setProperty("--silt-view-h", `${height}px`);
+    if (prevH !== `${height}px`) requestAnimationFrame(() => window.__MM_SCENE__?.resizeView?.());
+  }
+  // The 3D view always ends where the dashboard begins (data arriving, collapse animation, fonts).
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => {
+      if (document.body.classList.contains("silt-analysis-mode")) syncSiltViewport();
+    }).observe(dashboard);
+  }
+
   function open() {
     active = true; panel.hidden = false; isMinimized = false;
     scene()?.setSiltAnalysisActive?.(true);
     document.body.classList.add("silt-analysis-mode");
+    requestAnimationFrame(syncSiltViewport);
   }
 
   function close() {
@@ -159,18 +199,102 @@ export function mountSiltAnalysisOverlay(root, dataset) {
     scene()?.setSiltAnalysisActive?.(false);
     document.body.classList.remove("silt-analysis-mode");
     scene()?.removeSiltHoverMarker?.();
+    syncSiltViewport();
   }
+
+  // ── Dashboard minimize / expand: a class toggle only (no re-render, no refetch) ──
+  const dashToggle = panel.querySelector("[data-silt='toggle-dashboard']");
+  function setDashboardCollapsed(on) {
+    isMinimized = !!on;
+    dashboard.classList.toggle("is-collapsed", isMinimized);
+    dashToggle.setAttribute("aria-expanded", isMinimized ? "false" : "true");
+    const tip = isMinimized ? "Expand Dashboard" : "Minimize Dashboard";
+    dashToggle.title = tip;
+    dashToggle.setAttribute("aria-label", tip);
+    syncSiltViewport();
+    window.setTimeout(syncSiltViewport, 380);
+  }
+
+  // ── Chart maximize: the live chart panel moves into the overlay and back ──
+  const chartModal = panel.querySelector("#silt-chart-modal");
+  const chartModalBody = panel.querySelector("#silt-chart-modal-body");
+  bindSiltChartHost(chartModal);
+  let maxSlot = null;
+  let maxPlaceholder = null;
+  function maximizeChart(slot) {
+    restoreChart();
+    const chart = panel.querySelector(`[data-chart-slot="${slot}"]`);
+    if (!chart) return;
+    maxPlaceholder = document.createComment("silt-chart-slot");
+    chart.replaceWith(maxPlaceholder);
+    chart.classList.add("is-maximized");
+    chartModalBody.appendChild(chart);
+    chartModal.hidden = false;
+    maxSlot = slot;
+  }
+  function restoreChart() {
+    if (!maxSlot || !maxPlaceholder) return;
+    const chart = chartModalBody.querySelector(`[data-chart-slot="${maxSlot}"]`);
+    if (chart) {
+      chart.classList.remove("is-maximized");
+      maxPlaceholder.replaceWith(chart);
+    }
+    chartModal.hidden = true;
+    maxSlot = null;
+    maxPlaceholder = null;
+    hideTT();
+  }
+  chartModal.addEventListener("click", (e) => {
+    if (e.target === chartModal) restoreChart();
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && maxSlot) restoreChart();
+  });
+
+  // ── Header: selected area, sync state, last update ──
+  let lastUpdated = null;
+  function paintHeader() {
+    const count = snap?.count ?? 0;
+    const pts = panel.querySelector("#silt-hdr-points");
+    if (pts) pts.textContent = `${count}/4 points`;
+    const areaBtn = document.querySelector("#silt-hist-areas .silt-area-btn.active");
+    const areaEl = panel.querySelector("#silt-hdr-area");
+    if (areaEl) areaEl.textContent = `Area ${areaBtn ? areaBtn.textContent.replace(/[+\s]/g, "") : "A"}`;
+    const sync = panel.querySelector("#silt-hdr-sync");
+    if (sync) {
+      const phase = snap?.phase;
+      const loadingHist = /reading|completing/i.test(document.getElementById("silt-hist-status")?.textContent || "");
+      const stateName = phase === "select" ? "idle" : phase === "analyzing" || loadingHist ? "syncing" : "synced";
+      sync.dataset.state = stateName;
+      const syncText =
+        stateName === "idle" ? "Waiting for points" : stateName === "syncing" ? "Synchronizing…" : "Data synchronized";
+      sync.querySelector("span").textContent = syncText;
+      sync.title = syncText;
+    }
+    const upd = panel.querySelector("#silt-hdr-updated");
+    if (upd) {
+      upd.textContent = lastUpdated
+        ? `Updated ${lastUpdated.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}`
+        : "Updated —";
+    }
+  }
+  const histStatus = panel.querySelector("#silt-hist-status");
+  if (histStatus) new MutationObserver(() => paintHeader()).observe(histStatus, { childList: true, characterData: true, subtree: true });
+  const areasHost = panel.querySelector("#silt-hist-areas");
+  if (areasHost) new MutationObserver(() => paintHeader()).observe(areasHost, { childList: true, subtree: true, attributes: true });
 
   panel.addEventListener("click", (e) => {
     const edgeBtn = e.target.closest(".edge-btn");
     if (edgeBtn) { activeEdge = parseInt(edgeBtn.dataset.edge, 10); render(); return; }
+    const maxB = e.target.closest("[data-silt-max]");
+    if (maxB) { e.stopPropagation(); maximizeChart(maxB.dataset.siltMax); return; }
     const btn = e.target.closest("[data-silt]");
     if (btn) {
-      if (btn.dataset.silt === "close") close();
-      else if (btn.dataset.silt === "reset") { isMinimized = false; scene()?.resetSiltAnalysis?.(); }
-      else if (btn.dataset.silt === "edit") { isMinimized = false; scene()?.editSiltAnalysis?.(); }
-      else if (btn.dataset.silt === "minimize") { isMinimized = true; render(); }
-      else if (btn.dataset.silt === "restore") { isMinimized = false; render(); }
+      if (btn.dataset.silt === "close") { restoreChart(); close(); }
+      else if (btn.dataset.silt === "close-chart") restoreChart();
+      else if (btn.dataset.silt === "toggle-dashboard") setDashboardCollapsed(!isMinimized);
+      else if (btn.dataset.silt === "reset") { setDashboardCollapsed(false); scene()?.resetSiltAnalysis?.(); }
+      else if (btn.dataset.silt === "edit") { setDashboardCollapsed(false); scene()?.editSiltAnalysis?.(); }
       else if (btn.dataset.silt === "mode-surface" || btn.dataset.silt === "mode-cutaway") {
         panel.querySelectorAll(".silt-pro-btn--toggle").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
@@ -190,7 +314,9 @@ export function mountSiltAnalysisOverlay(root, dataset) {
     }
     panel.hidden = false;
     document.body.classList.add("silt-analysis-mode");
+    if (snap?.phase === "done" && snap?.result) lastUpdated = new Date();
     render();
+    paintHeader();
   });
 
   panel.querySelector("#silt-bank-inspect")?.addEventListener("toggle", () => render());
@@ -201,9 +327,7 @@ export function mountSiltAnalysisOverlay(root, dataset) {
     if (!host) return;
     const clip = r.clip;
     if (legendRow) {
-      legendRow.innerHTML = (r.classes || []).map((c) =>
-        '<span><span class="sw" style="background:' + escapeSiltHtml(c.color) + '"></span> ' + escapeSiltHtml(c.label) + "</span>"
-      ).join("");
+      legendRow.innerHTML = CLASS_LEGEND;
     }
     if (!clip?.data || !clip.width || !clip.height) {
       host.textContent = "No classified raster cells inside the polygon.";
@@ -223,9 +347,12 @@ export function mountSiltAnalysisOverlay(root, dataset) {
       const s = i * 4;
       const a = src[s + 3];
       if (a >= 195) {
-        img.data[s] = src[s];
-        img.data[s + 1] = src[s + 1];
-        img.data[s + 2] = src[s + 2];
+        // Class index is encoded in alpha (200, 210, 220, 230): paint in the dashboard palette.
+        const ci = Math.max(0, Math.min(3, Math.round((a - 200) / 10)));
+        const hex = SILT_CLASS_UI_COLORS[ci];
+        img.data[s] = parseInt(hex.slice(1, 3), 16);
+        img.data[s + 1] = parseInt(hex.slice(3, 5), 16);
+        img.data[s + 2] = parseInt(hex.slice(5, 7), 16);
         img.data[s + 3] = 235;
       } else if (a > 0) {
         img.data[s] = 58;
@@ -292,7 +419,7 @@ export function mountSiltAnalysisOverlay(root, dataset) {
       let label = "Outside polygon";
       if (a >= 195) {
         const c = Math.max(0, Math.min(3, Math.round((a - 200) / 10)));
-        label = (r.classes?.[c]?.label || "Classified") + " · stored raster cell";
+        label = CLASS_NAMES[c] + " silt class";
       } else if (a > 0) label = "Inside polygon · no class";
       showTT(ev, label);
     });
@@ -306,29 +433,22 @@ export function mountSiltAnalysisOverlay(root, dataset) {
     if (phase === "select") {
       hintEl.hidden = false;
       hintText.textContent = INSTRUCTION + " (" + count + "/4)";
-      dashboard.hidden = true; legend.hidden = true; return;
+      dashboard.hidden = true; legend.hidden = true;
+      syncSiltViewport();
+      return;
     }
     if (phase === "analyzing") {
       hintEl.hidden = false; hintText.textContent = "Analysing silt raster inside polygon…";
-      dashboard.hidden = true; legend.hidden = true; 
-      panel.querySelector("#silt-pro-minimized-bar").hidden = true;
+      dashboard.hidden = true; legend.hidden = true;
+      syncSiltViewport();
       return;
     }
     hintEl.hidden = true;
-    
-    const minBar = panel.querySelector("#silt-pro-minimized-bar");
-    if (isMinimized) {
-      dashboard.hidden = true;
-      legend.hidden = true;
-      minBar.hidden = false;
-      const cov = result?.silt?.coveragePct != null ? result.silt.coveragePct.toFixed(1) + "%" : "--%";
-      panel.querySelector("#silt-min-coverage").textContent = cov;
-    } else {
-      dashboard.hidden = false;
-      legend.hidden = true;
-      minBar.hidden = true;
-      renderDashboard(result);
-    }
+    // Dashboard stays mounted; minimized state is only a CSS class (see setDashboardCollapsed).
+    dashboard.hidden = false;
+    legend.hidden = true;
+    renderDashboard(result);
+    requestAnimationFrame(syncSiltViewport);
   }
 
   function renderDashboard(r) {
@@ -593,6 +713,10 @@ export function mountSiltAnalysisOverlay(root, dataset) {
       }).join("");
     }
   }
+
+  window.addEventListener("resize", () => {
+    if (document.body.classList.contains("silt-analysis-mode")) syncSiltViewport();
+  });
 
   return { open, close, isOpen: () => active && !panel.hidden, el: panel };
 }

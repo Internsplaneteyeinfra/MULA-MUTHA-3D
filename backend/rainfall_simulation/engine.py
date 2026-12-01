@@ -44,7 +44,7 @@ def normalize_input(raw: dict[str, Any]) -> dict[str, Any]:
     # None → JS/Python engine chooses UH-based post-rain horizon (not a fixed 8–10 h).
     recession = _clamp(float(rec), 1, 24) if rec is not None else None
     speed = _clamp(float(raw.get("playbackSpeed", raw.get("playback_speed", 1)) or 1), 0.1, 120)
-    distributions = {"uniform", "front-loaded", "center-peaked", "back-loaded"}
+    distributions = {"uniform", "front-loaded", "center-peaked", "back-loaded", "intermittent"}
     distribution = raw.get("distribution", "uniform")
     return {
         "depthMm": depth,
@@ -129,6 +129,9 @@ def _rainfall_pulses(cfg: dict[str, Any], dt: float) -> list[float]:
             profile = 2.0 * position
         elif cfg["distribution"] == "center-peaked":
             profile = 2.0 * (1.0 - abs(2.0 * position - 1.0))
+        elif cfg["distribution"] == "intermittent":
+            # Three equal bursts with dry spells (renormalised to the total depth below).
+            profile = 1.0 if int(position * 6) % 2 == 0 else 0.0
         weight = max(0.0, profile) * interval
         weighted.append((i, weight))
         total_weight += weight
