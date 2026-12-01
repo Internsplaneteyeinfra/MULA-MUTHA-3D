@@ -5,15 +5,17 @@
  * 1. A normalized hyetograph distributes the requested depth over the event.
  * 2. Conventional SCS-CN: S = 25400/CN − 254, Ia = 0.2·S.
  *    If cumulative P ≤ Ia, excess Pe = 0 (no fabricated runoff).
- * 3. Triangular unit hydrograph convolution → direct runoff Q(t).
- * 4. Total discharge = baseflow + direct runoff.
- * 5. Stage from Manning wide-channel depth; Δstage = h(Q) − h(baseflow).
+ * 3. Triangular unit hydrograph convolution → routed catchment runoff Q(t); rain on the
+ *    channel surface enters directly.
+ * 4. River inflow = upstream discharge + routed runoff + channel rain.
+ * 5. Level-pool reach storage with Manning outflow → depth h(t); rises are measured against the
+ *    pre-event level (steady with upstream Q) and the live NadiTwin reference level.
  * 6. Volume from corridor station widths × hydraulic depth along chainage
  *    when geometry is supplied; otherwise volume fields are null (UI → N/A).
  * 7. Affected length from actual chainage span when Δstage ≥ threshold
  *    (lumped uniform stage on AOI — not floodplain area).
  *
- * Does NOT produce floodplain inundation.
+ * Floodplain inundation comes from the connected-DTM stage–area curve when the scene supplies it.
  */
 import {
   CATCHMENT_AREA_KM2,
@@ -26,6 +28,8 @@ import {
   STABILIZE_Q_FRAC,
   STABILIZE_HOLD_STEPS,
   STAGE_AFFECTED_MIN_M,
+  RECOVERY_TOLERANCE_M,
+  REACH_LENGTH_M,
   normalizeRainfallInput,
 } from "./schemas.js";
 import { BASELINE_DEPTH_M } from "../hydrology/hydrologyTransform.js";
@@ -41,184 +45,225 @@ const REF_WIDTH_M = 55;
 
 /**
  * @param {import("./schemas.js").RainfallEventInput} input
- * @param {{ reachGeometry?: object|null }} [opts]
+ * @param {{ reachGeometry?: object|null, floodStatsAt?: (riseM: number) => object|null }} [opts]
+ *
+ * Pipeline per 1-minute step (rain starts at t = 0, no fixed delays anywhere):
+ *   rain pulse → cumulative P → SCS-CN cumulative excess (losses: Ia + retention) →
+ *   triangular-UH routing of the excess to the river (catchment travel time) +
+ *   rain falling directly on the channel surface (no losses, no travel time) →
+ *   Qin = upstream + routed catchment runoff + channel rain →
+ *   reach storage (level pool on mapped width × length + DTM flooded area):
+ *     dh/dt = (Qin − Qout(h)) / As(h),  Qout = Manning(h) →
+ *   WSE, depth, velocity, flooded area/volume/depth from the DTM stage–area curve.
  */
 export function buildRainfallResponseSeries(input, opts = {}) {
   const cfg = normalizeRainfallInput(input);
   const geom = opts.reachGeometry || null;
+  const floodStatsAt = typeof opts.floodStatsAt === "function" ? opts.floodStatsAt : null;
   const intensityMmHr = cfg.durationHours > 0 ? cfg.depthMm / cfg.durationHours : 0;
-  const baseflow = cfg.baseflowM3s != null ? cfg.baseflowM3s : defaultBaseflow();
+  const upstream = cfg.baseflowM3s != null ? cfg.baseflowM3s : defaultBaseflow();
+  const referenceQ = cfg.referenceQM3s != null ? cfg.referenceQM3s : upstream;
+  const baselineWse = cfg.baselineWseM;
+
+  // Channel geometry: mapped corridor widths along the actual chainage when available.
+  const reachLengthM = geom?.lengthM > 10 ? geom.lengthM : REACH_LENGTH_M;
+  const volumePerM = geom ? volumeFromGeometry(geom, 1) : REF_WIDTH_M * reachLengthM; // m³ per m depth
+  const widthM = Math.max(20, Math.min(300, volumePerM / reachLengthM));
+  const channelAreaM2 = widthM * reachLengthM;
+  // The channel surface receives rain directly; SCS losses apply to the remaining land area only.
+  const landAreaKm2 = Math.max(0, CATCHMENT_AREA_KM2 - channelAreaM2 / 1e6);
+
   const S = storageMm(CURVE_NUMBER);
   const Ia = 0.2 * S;
-
   const dt = cfg.dtHours;
+  const dtS = dt * 3600;
   const stormEnd = cfg.durationHours;
-  const uh = triangularUnitHydrograph(dt);
+  const stormSteps = Math.ceil(stormEnd / dt - 1e-9);
+  const uh = triangularUnitHydrograph(dt, landAreaKm2);
   const uhBaseHours = (uh.length - 1) * dt;
-  const Tp = dt / 2 + LAG_TIME_HOURS;
-
-  const autoPostRain = Math.min(
-    MAX_SIM_HORIZON_HOURS - stormEnd,
-    Math.max(uhBaseHours + LAG_TIME_HOURS * 0.25, Tp * 2.67),
-  );
-  const postRainCap =
-    cfg.recessionHours != null
-      ? Math.min(cfg.recessionHours, MAX_SIM_HORIZON_HOURS - stormEnd)
-      : Math.max(1, autoPostRain);
-  const responseEnd = stormEnd + Math.max(0.5, postRainCap);
-  const provisionalEnd = Math.min(
-    MAX_SIM_HORIZON_HOURS,
-    Math.max(cfg.simulationPeriodHours, responseEnd),
-  );
-  const nSteps = Math.max(2, Math.ceil(provisionalEnd / dt) + 1);
+  const maxSteps = Math.ceil(MAX_SIM_HORIZON_HOURS / dt);
   const rainfallPulsesMm = buildRainfallPulses(cfg, dt);
 
-  /** Conventional SCS cumulative excess — no C·P fabrication when Pe = 0. */
-  const excessMm = [];
-  let cumP = 0;
-  let cumPe = 0;
-  for (let i = 0; i < nSteps; i++) {
-    const pPulse = rainfallPulsesMm[i] || 0;
-    cumP += pPulse;
-    const peCum = scsExcessMm(cumP, Ia, S);
-    const pePulse = Math.max(0, peCum - cumPe);
-    cumPe = peCum;
-    excessMm.push(pePulse);
-  }
-
-  const qDirect = convolve(excessMm, uh);
-
-  let peakQ = baseflow;
-  let peakIdx = 0;
-  let peakDirect = 0;
-  for (let i = 0; i < nSteps; i++) {
-    const qd = Math.max(0, qDirect[i] || 0);
-    const Q = baseflow + qd;
-    if (Q > peakQ) {
-      peakQ = Q;
-      peakIdx = i;
-      peakDirect = qd;
+  // Effective rainfall (SCS cumulative excess, incremental) — zero until P exceeds Ia.
+  const excessMm = new Float64Array(stormSteps);
+  {
+    let cumP = 0;
+    let cumPe = 0;
+    for (let i = 0; i < stormSteps; i++) {
+      cumP += rainfallPulsesMm[i] || 0;
+      const peCum = scsExcessMm(cumP, Ia, S);
+      excessMm[i] = Math.max(0, peCum - cumPe);
+      cumPe = peCum;
     }
   }
+  const qDirect = convolve(Array.from(excessMm), uh, stormSteps + uh.length + 1);
 
-  let stabilizeIdx = nSteps - 1;
-  let stabilized = false;
-  const thresh = Math.max(1e-4, peakDirect * STABILIZE_Q_FRAC);
-  let hold = 0;
-  // If no direct runoff, stabilize immediately after storm
-  if (peakDirect < 1e-6) {
-    stabilizeIdx = Math.min(nSteps - 1, Math.ceil(stormEnd / dt) + 1);
-    stabilized = true;
-  } else {
-    for (let i = peakIdx; i < nSteps; i++) {
-      // Do not stop during a long storm just because the hydrograph temporarily
-      // approaches its tail; retain one full UH response after the final rain pulse.
-      if (i * dt < stormEnd + uhBaseHours) {
-        hold = 0;
-        continue;
-      }
-      const qd = Math.max(0, qDirect[i] || 0);
-      if (qd <= thresh) {
-        hold += 1;
-        if (hold >= STABILIZE_HOLD_STEPS) {
-          stabilizeIdx = i;
-          stabilized = true;
-          break;
-        }
-      } else hold = 0;
+  // Hydraulic states.
+  const h0 = manningDepthFor(upstream, widthM); // pre-event: steady with the upstream discharge
+  const hRef = manningDepthFor(referenceQ, widthM); // live reference state (NadiTwin)
+  const riseRef0 = h0 - hRef; // Case C: high upstream raises the level before any rain
+  const v1 = volumePerM;
+  const volume0 = v1 * h0;
+
+  // Stage–area curve from the DTM (memoised per 2 cm of rise vs the live reference).
+  const floodMemo = new Map();
+  const floodAt = (riseVsRef) => {
+    if (!floodStatsAt || !(riseVsRef > 0.02)) return null;
+    const key = Math.round(riseVsRef / 0.02);
+    if (!floodMemo.has(key)) {
+      let st = null;
+      try { st = floodStatsAt(key * 0.02); } catch { st = null; }
+      floodMemo.set(key, st && Number.isFinite(st.areaM2) ? st : null);
     }
-  }
-
-  const periodEndIdx = Math.ceil(cfg.simulationPeriodHours / dt);
-  const endIdx = stabilized
-    ? Math.min(nSteps - 1, Math.max(stabilizeIdx, periodEndIdx))
-    : nSteps - 1;
-  const maxHorizonReached = !stabilized && provisionalEnd >= MAX_SIM_HORIZON_HOURS - 1e-6;
-  const h0 = manningDepth(baseflow);
-  const volume0 = geom ? volumeFromGeometry(geom, h0) : null;
+    return floodMemo.get(key);
+  };
 
   const samples = [];
+  let h = h0;
   let cumRainMm = 0;
   let cumExcessMm = 0;
+  let cumInM3 = 0;
+  let cumOutM3 = 0;
+  let cumRunoffM3 = 0;
+  let cumStorageM3 = 0;
+  let peakIdx = 0;
+  let peakH = h0;
+  let recoveredIdx = null;
+  let lastIdx = maxSteps;
 
-  for (let i = 0; i <= endIdx; i++) {
+  for (let i = 0; i <= maxSteps; i++) {
     const tHours = i * dt;
-    const raining = tHours < stormEnd - 1e-9;
-    const rainPulse = rainfallPulsesMm[i] || 0;
+    const raining = i < stormSteps;
+    const rainPulse = raining ? rainfallPulsesMm[i] || 0 : 0;
     const rainMmHr = rainPulse / dt;
-    cumRainMm += rainPulse;
-    cumExcessMm += excessMm[i] || 0;
-    const Q = baseflow + Math.max(0, qDirect[i] || 0);
-    const h = manningDepth(Q);
-    const deltaStageM = h - h0;
-    const A = approxWettedArea(h);
-    const V = Q / Math.max(A, 1e-3);
-
-    const volumeM3 = geom ? volumeFromGeometry(geom, h) : null;
-    const volumeExtraM3 =
-      volumeM3 != null && volume0 != null ? Math.max(0, volumeM3 - volume0) : null;
-    const affectedLengthKm = geom
-      ? affectedLengthKmFromGeometry(geom, deltaStageM, STAGE_AFFECTED_MIN_M)
-      : null;
+    const qd = Math.max(0, qDirect[i] || 0);
+    const qch = (rainPulse / 1000) * channelAreaM2 / dtS;
+    const qIn = upstream + qd + qch;
+    const qOut = manningDischarge(h, widthM);
+    const riseVsRef = h - hRef;
+    const fl = floodAt(riseVsRef);
+    const A = widthM * h;
 
     samples.push({
-      tHours: round(tHours, 3),
+      tHours: round(tHours, 4),
+      step: i,
       rainfallMm: round(rainPulse, 5),
-      rainMmHr: raining ? round(rainMmHr, 4) : 0,
-      excessMmHr: round((excessMm[i] || 0) / dt, 4),
+      rainMmHr: round(rainMmHr, 4),
+      excessMmHr: round(((raining ? excessMm[i] : 0) || 0) / dt, 4),
       cumRainMm: round(Math.min(cumRainMm, cfg.depthMm), 4),
       cumExcessMm: round(cumExcessMm, 4),
-      upstreamDischargeM3s: round(baseflow, 3),
-      lateralInflowM3s: round(Math.max(0, qDirect[i] || 0), 3),
-      Q_m3s: round(Q, 3),
-      deltaStageM: round(deltaStageM, 4),
-      stageM: round(BASELINE_DEPTH_M + deltaStageM, 4),
-      waterSurfaceElevationM: round(BASELINE_DEPTH_M + deltaStageM, 4),
+      upstreamDischargeM3s: round(upstream, 3),
+      qDirect_m3s: round(qd, 3), // routed catchment runoff reaching the river
+      qChannelRain_m3s: round(qch, 3), // rain on the channel surface
+      runoffQ_m3s: round(qd + qch, 3), // total rainfall contribution to river inflow
+      lateralInflowM3s: round(qd + qch, 3),
+      inflowQ_m3s: round(qIn, 3),
+      Q_m3s: round(qOut, 3), // river discharge leaving the reach (routed)
+      deltaStageM: round(h - h0, 4), // rise over the pre-event level
+      riseVsReferenceM: round(riseVsRef, 4), // vs the live NadiTwin level (drives the 3D water)
+      stageM: round(BASELINE_DEPTH_M + (h - h0), 4),
+      waterSurfaceElevationM: baselineWse != null ? round(baselineWse + riseVsRef, 4) : null,
       waterDepthM: round(h, 4),
       hydraulicDepthM: round(h, 4),
       baselineHydraulicDepthM: round(h0, 4),
-      velocityMs: round(V, 3),
+      velocityMs: round(qOut / Math.max(A, 1e-3), 3),
       wettedAreaM2: round(A, 2),
-      volumeM3: volumeM3 != null ? round(volumeM3, 0) : null,
-      volumeExtraM3: volumeExtraM3 != null ? round(volumeExtraM3, 0) : null,
-      affectedLengthKm: affectedLengthKm != null ? round(affectedLengthKm, 3) : null,
-      qDirect_m3s: round(Math.max(0, qDirect[i] || 0), 3),
-      floodedAreaKm2: null,
-      floodVolumeM3: null,
-      time_hours: round(tHours, 3),
-      rainfall_mm: round(rainPulse, 5),
-      rainfall_intensity_mm_hr: raining ? round(rainMmHr, 4) : 0,
-      upstream_discharge_m3s: round(baseflow, 3),
-      lateral_inflow_m3s: round(Math.max(0, qDirect[i] || 0), 3),
-      river_discharge_m3s: round(Q, 3),
-      water_surface_elevation_m: round(BASELINE_DEPTH_M + deltaStageM, 4),
-      water_depth_m: round(h, 4),
-      flow_velocity_ms: round(V, 3),
-      flooded_area_km2: null,
-      flood_volume_m3: null,
-      affected_length_km: affectedLengthKm != null ? round(affectedLengthKm, 3) : null,
+      volumeM3: round(v1 * h, 0),
+      volumeExtraM3: round(Math.max(0, v1 * (h - h0)), 0),
+      affectedLengthKm: geom ? round(affectedLengthKmFromGeometry(geom, h - h0, STAGE_AFFECTED_MIN_M) ?? 0, 3) : null,
+      floodedAreaKm2: floodStatsAt ? round(fl?.areaKm2 ?? 0, 4) : null,
+      floodVolumeM3: floodStatsAt ? round(fl?.volumeM3 ?? 0, 0) : null,
+      maxFloodDepthM: floodStatsAt ? round(fl?.maxDepthM ?? 0, 3) : null,
     });
+
+    if (h > peakH + 1e-9) {
+      peakH = h;
+      peakIdx = i;
+    }
+    // Recovery: after the rain and the runoff tail, the first time the level is back within
+    // tolerance of the pre-event level following a measurable peak.
+    if (
+      recoveredIdx == null &&
+      tHours >= stormEnd &&
+      i > peakIdx &&
+      peakH - h0 >= RECOVERY_TOLERANCE_M &&
+      h - h0 <= RECOVERY_TOLERANCE_M &&
+      qd < 1e-3
+    ) {
+      recoveredIdx = i;
+    }
+    // Stop: recovered (plus a tail), or nothing measurable happened and the rain is over.
+    const quiet = peakH - h0 < RECOVERY_TOLERANCE_M && tHours >= stormEnd + uhBaseHours && qd < 1e-3;
+    if (recoveredIdx != null) {
+      const tail = Math.max(1, 0.1 * recoveredIdx * dt);
+      if (tHours >= recoveredIdx * dt + tail) { lastIdx = i; break; }
+    } else if (quiet && tHours >= Math.max(stormEnd + 1, cfg.simulationPeriodHours)) {
+      lastIdx = i;
+      break;
+    }
+    if (i === maxSteps) break;
+
+    // Advance one step: rainfall accounting + reach storage (3 sub-steps for stability).
+    cumRainMm += rainPulse;
+    cumExcessMm += raining ? excessMm[i] : 0;
+    cumRunoffM3 += (qd + qch) * dtS;
+    const sub = dtS / 3;
+    for (let k = 0; k < 3; k++) {
+      const out = manningDischarge(h, widthM);
+      const flood = floodAt(h - hRef);
+      const As = channelAreaM2 + (flood?.areaM2 || 0);
+      const hNew = Math.max(0.05, h + ((qIn - out) * sub) / As);
+      cumStorageM3 += (hNew - h) * As;
+      h = hNew;
+      cumInM3 += qIn * sub;
+      cumOutM3 += out * sub;
+    }
   }
 
-  let peakSample = samples[0];
+  const last = samples[samples.length - 1];
+  const peakSample = samples[peakIdx];
+  let peakQSample = samples[0];
+  let peakAreaSample = samples[0];
+  let firstResponse = null;
+  let floodArrival = null;
+  let maxDepth = 0;
   for (const s of samples) {
-    if (s.Q_m3s > peakSample.Q_m3s) peakSample = s;
+    if (s.Q_m3s > peakQSample.Q_m3s) peakQSample = s;
+    if ((s.floodedAreaKm2 || 0) > (peakAreaSample.floodedAreaKm2 || 0)) peakAreaSample = s;
+    if (firstResponse == null && s.deltaStageM >= 0.005) firstResponse = s.tHours;
+    if (floodArrival == null && (s.floodedAreaKm2 || 0) > 0) floodArrival = s.tHours;
+    if ((s.maxFloodDepthM || 0) > maxDepth) maxDepth = s.maxFloodDepthM;
   }
+  const measurable = peakSample.deltaStageM >= RECOVERY_TOLERANCE_M;
+  const recoveryHours = recoveredIdx != null ? round(recoveredIdx * dt, 3) : null;
+  const totalHours = last.tHours;
+  const maxHorizonReached = measurable && recoveredIdx == null;
 
-  const responseHours = Math.max(0, samples[samples.length - 1].tHours - stormEnd);
-  const peTotal = samples.length ? samples[samples.length - 1].cumExcessMm : 0;
-  const runoffVolumeM3 =
-    (peTotal / 1000) * CATCHMENT_AREA_KM2 * 1e6; // mm over km² → m³
+  // Validation: rainfall volume, runoff volume, reach mass balance (should close to ~0).
+  const rainVolumeM3 = (cfg.depthMm / 1000) * CATCHMENT_AREA_KM2 * 1e6;
+  const peTotal = last.cumExcessMm;
+  const excessVolumeM3 = (peTotal / 1000) * landAreaKm2 * 1e6 + (cfg.depthMm / 1000) * channelAreaM2;
+  const massResidualM3 = cumInM3 - cumOutM3 - cumStorageM3;
 
   return {
     meta: {
-      model: "Scenario estimate: conventional SCS-CN + triangular unit hydrograph + quasi-steady Manning depth",
-      dataSources: ["FABDEM terrain for scene inundation only", "No verified catchment or hydraulic calibration dataset found"],
-      spatialResolution: "Lumped catchment runoff; scene flood spread uses the existing sampled DTM grid",
+      model:
+        "Scenario estimate: SCS-CN losses + triangular unit hydrograph + channel rainfall + level-pool reach storage routing with Manning outflow + DTM stage–area inundation",
+      dataSources: [
+        "Corridor channel widths and chainage length from the scene dataset",
+        "FABDEM DTM (connected inundation, stage–area curve)",
+        "NadiTwin live discharge and WSE as the reference state",
+        "No verified catchment or hydraulic calibration dataset found",
+      ],
+      spatialResolution: "Lumped catchment runoff; one routed reach; DTM grid for inundation",
       calibrationStatus: "UNCALIBRATED SCENARIO",
       provenance: "Modelled scenario; not live or engineering-verified",
       assumptions: {
         catchmentAreaKm2: CATCHMENT_AREA_KM2,
+        landAreaKm2: round(landAreaKm2, 3),
+        channelAreaKm2: round(channelAreaM2 / 1e6, 4),
+        channelWidthM: round(widthM, 1),
+        reachLengthM: round(reachLengthM, 0),
         curveNumber: CURVE_NUMBER,
         potentialRetentionMm: round(S, 3),
         initialAbstractionMm: round(Ia, 3),
@@ -227,49 +272,82 @@ export function buildRainfallResponseSeries(input, opts = {}) {
         manningN: MANNING_N,
         bedSlope: BED_SLOPE,
         distribution: cfg.distribution,
+        distributionNote: cfg.distribution === "uniform"
+          ? "Uniform scenario distribution (no verified temporal rainfall distribution for this AOI)"
+          : cfg.distribution,
         verticalDatum: VERTICAL_DATUM,
         baselineDepthM: BASELINE_DEPTH_M,
+        preEventDepthM: round(h0, 4),
+        referenceDepthM: round(hRef, 4),
+        referenceQM3s: round(referenceQ, 3),
+        referenceSource: cfg.referenceQM3s != null ? "NadiTwin live discharge" : "Upstream discharge (live discharge unavailable)",
+        baselineWseM: baselineWse,
+        preEventWseM: baselineWse != null ? round(baselineWse + riseRef0, 4) : null,
+        recoveryToleranceM: RECOVERY_TOLERANCE_M,
         stabilizeQFrac: STABILIZE_Q_FRAC,
         maxSimHorizonHours: MAX_SIM_HORIZON_HOURS,
         stageAffectedMinM: STAGE_AFFECTED_MIN_M,
-        reachLengthM: geom?.lengthM ?? null,
-        baselineVolumeM3: volume0 != null ? round(volume0, 0) : null,
-        volumeMethod: geom ? "corridor_width_x_hydraulic_depth_trapezoidal" : "unavailable",
-        spatialStage: geom ? "lumped_uniform_on_aoi_reach" : "unavailable",
+        baselineVolumeM3: round(volume0, 0),
+        volumeMethod: geom ? "corridor_width_x_hydraulic_depth_trapezoidal" : "reference_width_x_reach_length",
+        spatialStage: "lumped_uniform_on_aoi_reach",
+        floodMethod: floodStatsAt ? "connected_dtm_level_pool_stage_area_curve" : "unavailable",
         note:
-          "Rainfall is normalized to the requested total. If P ≤ Ia, SCS excess is zero. Parameters are assumed and not gauge-calibrated; stage uses quasi-steady Manning depth, not unsteady hydraulic routing.",
+          "Rain enters from the first minute. Catchment runoff is zero until cumulative rain exceeds the SCS initial abstraction (Ia); rain on the channel surface reaches the river immediately. Parameters are assumed and not gauge-calibrated.",
       },
       input: {
         depthMm: cfg.depthMm,
         durationHours: cfg.durationHours,
-        simulationPeriodHours: cfg.simulationPeriodHours,
+        simulationPeriodHours: totalHours,
         intensityMmHr: round(intensityMmHr, 4),
         distribution: cfg.distribution,
-        baseflowM3s: round(baseflow, 3),
+        baseflowM3s: round(upstream, 3),
+        referenceQM3s: round(referenceQ, 3),
         dtHours: dt,
         recessionHours: cfg.recessionHours,
-        postRainCapHours: round(postRainCap, 3),
+        postRainCapHours: round(Math.max(0, totalHours - stormEnd), 3),
       },
       totals: {
         rainfallMm: cfg.depthMm,
         effectiveRainfallMm: round(peTotal, 4),
-        runoffVolumeM3: round(runoffVolumeM3, 0),
-        peakQm3s: round(peakSample.Q_m3s, 3),
+        rainfallVolumeM3: round(rainVolumeM3, 0),
+        runoffVolumeM3: round(cumRunoffM3, 0),
+        excessVolumeM3: round(excessVolumeM3, 0),
+        peakQm3s: round(peakQSample.Q_m3s, 3),
+        peakQTimeHours: peakQSample.tHours,
         peakDeltaStageM: round(peakSample.deltaStageM, 4),
+        peakRiseVsReferenceM: round(peakSample.riseVsReferenceM, 4),
         peakStageM: round(peakSample.stageM, 4),
+        peakWseM: peakSample.waterSurfaceElevationM,
         peakVelocityMs: round(peakSample.velocityMs, 3),
         peakVolumeM3: peakSample.volumeM3,
         peakVolumeExtraM3: peakSample.volumeExtraM3,
         peakAffectedLengthKm: peakSample.affectedLengthKm,
+        peakFloodedAreaKm2: floodStatsAt ? peakAreaSample.floodedAreaKm2 : null,
+        peakFloodTimeHours: floodStatsAt && (peakAreaSample.floodedAreaKm2 || 0) > 0 ? peakAreaSample.tHours : null,
+        peakFloodVolumeM3: floodStatsAt ? peakAreaSample.floodVolumeM3 : null,
+        maxFloodDepthM: floodStatsAt ? round(maxDepth, 3) : null,
+        floodArrivalHours: floodArrival,
+        responseOnsetHours: firstResponse,
         timeToPeakHours: round(peakSample.tHours, 3),
         stormEndHours: stormEnd,
-        responseHours: round(responseHours, 3),
-        totalHours: round(samples[samples.length - 1]?.tHours ?? 0, 3),
+        responseHours: round(Math.max(0, totalHours - stormEnd), 3),
+        totalHours: round(totalHours, 3),
         uhBaseHours: round(uhBaseHours, 3),
-        stabilized,
-        stabilizeTimeHours: stabilized ? round(stabilizeIdx * dt, 3) : null,
+        measurableRise: measurable,
+        recoveryHours,
+        recessionHours: recoveryHours != null ? round(recoveryHours - peakSample.tHours, 3) : null,
+        recoveryBeyondHorizon: maxHorizonReached,
+        stabilized: !maxHorizonReached,
+        stabilizeTimeHours: recoveryHours,
         maxHorizonReached,
         scsZeroExcess: peTotal < 1e-6,
+        validation: {
+          inflowVolumeM3: round(cumInM3, 0),
+          outflowVolumeM3: round(cumOutM3, 0),
+          storageChangeM3: round(cumStorageM3, 0),
+          massResidualM3: round(massResidualM3, 3),
+          note: "Reach continuity: inflow − outflow − storage change (channel + floodplain) ≈ 0.",
+        },
       },
     },
     samples,
@@ -317,25 +395,31 @@ function scsExcessMm(P, Ia, S) {
   return den > 0 ? num / den : 0;
 }
 
-function triangularUnitHydrograph(dtHours) {
+function triangularUnitHydrograph(dtHours, areaKm2 = CATCHMENT_AREA_KM2) {
   const tLag = LAG_TIME_HOURS;
   const D = dtHours;
   const Tp = D / 2 + tLag;
   const Tb = 2.67 * Tp;
-  const qp = (0.208 * CATCHMENT_AREA_KM2) / Math.max(0.25, Tp);
+  // SCS triangular UH peak (m³/s per mm of excess): qp = 0.208·A/Tp, then rescaled below so the
+  // discrete ordinates carry exactly 1 mm over the area (volume conservation at 1-minute steps).
+  const qp = (0.208 * areaKm2) / Math.max(0.25, Tp);
   const n = Math.max(3, Math.ceil(Tb / dtHours) + 1);
   const u = new Array(n).fill(0);
   for (let i = 0; i < n; i++) {
-    const t = i * dtHours;
+    // Ordinate at the middle of the timestep so the first rainy minute is not dropped.
+    const t = (i + 0.5) * dtHours;
     if (t <= Tp) u[i] = qp * (t / Tp);
     else if (t <= Tb) u[i] = (qp * (Tb - t)) / (Tb - Tp);
     else u[i] = 0;
   }
+  const target = (areaKm2 * 1e6 * 0.001) / (dtHours * 3600); // Σu = 1 mm over A per step length
+  const sum = u.reduce((acc, v) => acc + v, 0);
+  if (sum > 0) for (let i = 0; i < n; i++) u[i] *= target / sum;
   return u;
 }
 
-function convolve(excessMm, uh) {
-  const out = new Array(excessMm.length).fill(0);
+function convolve(excessMm, uh, outLen = excessMm.length) {
+  const out = new Array(outLen).fill(0);
   for (let i = 0; i < excessMm.length; i++) {
     const pe = excessMm[i];
     if (pe <= 0) continue;

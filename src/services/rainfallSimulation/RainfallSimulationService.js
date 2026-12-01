@@ -43,6 +43,12 @@ export function getSceneReachGeometry() {
   }
 }
 
+/** Connected-DTM inundation for a stage rise (m) from the scene's flood layer, or null. */
+export function getSceneFloodStatsFn() {
+  const fn = window.__MM_SCENE__?.floodLayer?.userData?.floodStatsForRiseM;
+  return typeof fn === "function" ? fn : null;
+}
+
 export async function startRainfallSimulation(input) {
   if (USE_LOCAL) return manager.startSimulation(input);
   return postJson(`${API_BASE}/start`, input);
@@ -96,7 +102,8 @@ export async function stepRainfallSimulation(id, direction) {
  */
 export function previewSeries(input) {
   const reachGeometry = input?.reachGeometry ?? getSceneReachGeometry();
-  return buildRainfallResponseSeries(normalizeRainfallInput(input), { reachGeometry });
+  const floodStatsAt = typeof input?.floodStatsAt === "function" ? input.floodStatsAt : null;
+  return buildRainfallResponseSeries(normalizeRainfallInput(input), { reachGeometry, floodStatsAt });
 }
 
 async function postJson(url, body) {

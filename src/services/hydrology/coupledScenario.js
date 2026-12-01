@@ -158,6 +158,22 @@ function rainfallSample() {
     volumeM3: num(snap?.result?.current_volume_m3) ?? num(cur?.volumeM3),
     affectedKm: num(snap?.result?.affected_length_km) ?? num(cur?.affectedLengthKm),
     peakRiseM: num(snap?.result?.maximum_stage_rise_m),
+    ...engineHydraulics(cur),
+  };
+}
+
+/** Routed hydraulic state from the rainfall engine sample (single source for 3D + cards). */
+export function engineHydraulics(cur) {
+  return {
+    riseVsRefM: num(cur?.riseVsReferenceM),
+    eventRiseM: num(cur?.deltaStageM),
+    riverQ: num(cur?.Q_m3s),
+    inflowQ: num(cur?.inflowQ_m3s),
+    rainRunoffQ: num(cur?.runoffQ_m3s),
+    wseM: num(cur?.waterSurfaceElevationM),
+    floodAreaKm2: num(cur?.floodedAreaKm2),
+    floodVolumeM3: num(cur?.floodVolumeM3),
+    maxFloodDepthM: num(cur?.maxFloodDepthM),
   };
 }
 
@@ -184,14 +200,16 @@ export function composeCoupled(sample = rainfallSample()) {
   const delta = scenario.dischargeDeltaM3s;
   const stageAdjust = scenario.stageAdjustM;
   const upstreamChange = Number.isFinite(sourceQ) && Number.isFinite(upstreamQ) ? upstreamQ - sourceQ : 0;
-  const riseFromFlow = flowRiseM(
-    sourceQ,
-    runoffQ,
-    delta + upstreamChange,
-    sample.active ? sample.engineRiseM : 0,
-  );
+  // While a rainfall run is active the routed engine state is authoritative (upstream Q,
+  // runoff, channel rain and reach storage are already combined there, counted once).
+  const engine = sample.active && Number.isFinite(sample.riseVsRefM);
+  const riseFromFlow = engine
+    ? sample.riseVsRefM
+    : flowRiseM(sourceQ, runoffQ, delta + upstreamChange, sample.active ? sample.engineRiseM : 0);
   const visualRiseM = riseFromFlow + stageAdjust;
-  const combinedQ = Number.isFinite(upstreamQ) ? upstreamQ + runoffQ + delta : null;
+  const combinedQ = engine && Number.isFinite(sample.riverQ)
+    ? sample.riverQ
+    : Number.isFinite(upstreamQ) ? upstreamQ + runoffQ + delta : null;
   const hydrologyActive =
     Math.abs(delta) > 1e-6 ||
     Math.abs(upstreamChange) > 1e-6 ||
@@ -205,7 +223,9 @@ export function composeCoupled(sample = rainfallSample()) {
   else if (sample.active && sample.status === "COMPLETED") mode = "RAINFALL";
 
   const sourceStage = src.stageRel;
-  const simulatedStage = sourceStage != null ? sourceStage + visualRiseM : null;
+  const simulatedStage = engine && Number.isFinite(sample.wseM)
+    ? sample.wseM + stageAdjust
+    : sourceStage != null ? sourceStage + visualRiseM : null;
   const depth = src.depth != null ? src.depth + visualRiseM : null;
 
   const floodplain = "UNAVAILABLE";
@@ -224,6 +244,13 @@ export function composeCoupled(sample = rainfallSample()) {
     dischargeDeltaM3s: delta,
     stageAdjustM: stageAdjust,
     combinedQ,
+    engineDriven: engine,
+    eventRiseM: engine ? sample.eventRiseM : null,
+    inflowQ: engine ? sample.inflowQ : null,
+    rainRunoffQ: engine ? sample.rainRunoffQ : runoffQ,
+    floodAreaKm2: engine ? sample.floodAreaKm2 : null,
+    floodVolumeM3: engine ? sample.floodVolumeM3 : null,
+    maxFloodDepthM: engine ? sample.maxFloodDepthM : null,
     riseFromFlowM: riseFromFlow,
     visualRiseM,
     sourceStageRel: sourceStage,

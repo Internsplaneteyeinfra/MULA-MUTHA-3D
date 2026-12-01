@@ -313,6 +313,68 @@ export function createFloodLayer(dataset) {
       : null;
   }
 
+  // Stats only: the same connected-DTM inundation rule as setFloodRise (seed in the channel,
+  // spread only through ground below the surface), on separate buffers, without touching the
+  // mesh. Used to build the simulation's stage–area curve. Terrain is static, so results are memoised.
+  const statWet = new Uint8Array(grid.count);
+  const statQueue = new Int32Array(grid.count);
+  const statsMemo = new Map();
+  function floodStatsForRise(riseScene) {
+    const rise = Math.max(0, Number(riseScene) || 0);
+    const key = Math.round(rise * 1000);
+    if (statsMemo.has(key)) return statsMemo.get(key);
+    const floodY = SURFACE_Y + key / 1000;
+    let area = 0;
+    let volume = 0;
+    let maxDepthM = 0;
+    let chMin = Infinity;
+    let chMax = -Infinity;
+    if (key >= 50 && banks.length) {
+      statWet.fill(0);
+      const nx = grid.nx;
+      const nz = grid.nz;
+      let qt = 0;
+      for (let i = 0; i < grid.count; i++) {
+        if (grid.spread[i] > 0.4 || grid.groundY[i] >= floodY - 0.02) continue;
+        statWet[i] = 1;
+        statQueue[qt++] = i;
+      }
+      for (let qh = 0; qh < qt; qh++) {
+        const i = statQueue[qh];
+        const ix = i % nx;
+        const iz = (i / nx) | 0;
+        const nb = [ix > 0 ? i - 1 : -1, ix + 1 < nx ? i + 1 : -1, iz > 0 ? i - nx : -1, iz + 1 < nz ? i + nx : -1];
+        for (const j of nb) {
+          if (j < 0 || statWet[j] || grid.groundY[j] >= floodY - 0.015) continue;
+          statWet[j] = 1;
+          statQueue[qt++] = j;
+        }
+      }
+      const cellA = grid.cellX * grid.cellZ;
+      for (let i = 0; i < grid.count; i++) {
+        if (!statWet[i] || grid.spread[i] <= 0.5) continue;
+        area += cellA;
+        const depthM = Math.max(0, floodY - grid.groundY[i]) / TERRAIN_VERTICAL_EXAG;
+        volume += depthM * cellA;
+        if (depthM > maxDepthM) maxDepthM = depthM;
+        const ch = grid.chain[i];
+        if (Number.isFinite(ch)) {
+          chMin = Math.min(chMin, ch);
+          chMax = Math.max(chMax, ch);
+        }
+      }
+    }
+    const out = {
+      areaM2: area,
+      areaKm2: area / 1e6,
+      volumeM3: volume,
+      maxDepthM,
+      affectedKm: Number.isFinite(chMin) && chMax > chMin ? (chMax - chMin) / 1000 : 0,
+    };
+    statsMemo.set(key, out);
+    return out;
+  }
+
   function setUnderwater() {}
 
   function clearFlood() {
@@ -323,6 +385,8 @@ export function createFloodLayer(dataset) {
   mesh.userData.setFloodRise = setFloodRise;
   mesh.userData.setUnderwater = setUnderwater;
   mesh.userData.clearFlood = clearFlood;
+  /** Inundation stats for a real-metre stage rise (scene relief is metres × TERRAIN_VERTICAL_EXAG). */
+  mesh.userData.floodStatsForRiseM = (riseM) => floodStatsForRise(Math.max(0, Number(riseM) || 0) * TERRAIN_VERTICAL_EXAG);
   mesh.userData.groundY = grid.groundY;
   mesh.setFloodRise = setFloodRise;
   return mesh;

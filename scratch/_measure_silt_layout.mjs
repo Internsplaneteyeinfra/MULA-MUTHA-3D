@@ -81,9 +81,31 @@ const sizes = [[1920, 1080], [1863, 1032], [1600, 900], [1366, 768]];
 for (const [w, h] of sizes) {
   await p.setViewportSize({ width: w, height: h });
   await p.waitForTimeout(1500);
-  log(`FIT ${w}x${h}`, JSON.stringify(await measure()));
+  await p.screenshot({ path: `${OUT}/expanded-${w}x${h}.png`, timeout: 120000 }); // paints a frame: transition runs
+  await p.waitForTimeout(700);
   await p.screenshot({ path: `${OUT}/expanded-${w}x${h}.png`, timeout: 120000 });
+  log(`FIT ${w}x${h}`, JSON.stringify(await measure()));
 }
+// Maximize the volume chart: redrawn at the modal size, then restored
+await p.evaluate(() => document.querySelector("[data-silt-max='volume']").click());
+await p.waitForTimeout(400);
+await p.screenshot({ path: `${OUT}/max-volume-1366.png`, timeout: 120000 });
+await p.waitForTimeout(400);
+log("MAX", JSON.stringify(await p.evaluate(() => {
+  const host = document.querySelector("#silt-chart-modal #silt-month-volume"), svg = host?.querySelector("svg");
+  const yl = svg?.querySelector(".silt-hist-ylabel")?.getBoundingClientRect(), tk = svg?.querySelector(".silt-hist-tick")?.getBoundingClientRect();
+  return { inModal: !!host, host: host && [host.clientWidth, host.clientHeight], viewBox: svg?.getAttribute("viewBox"), ylabelRight: yl && Math.round(yl.right), tickLeft: tk && Math.round(tk.left) };
+})));
+await p.keyboard.press("Escape");
+await p.waitForTimeout(600);
+await p.screenshot({ path: `${OUT}/expanded-1366-after-max.png`, timeout: 120000 });
+log("RESTORED", JSON.stringify(await p.evaluate(() => {
+  const host = document.querySelector("#silt-pro-dashboard #silt-month-volume"), svg = host?.querySelector("svg");
+  const yl = svg?.querySelector(".silt-hist-ylabel"), tk = svg?.querySelector(".silt-hist-tick");
+  return { inDash: !!host, host: host && [host.clientWidth, host.clientHeight], viewBox: svg?.getAttribute("viewBox"),
+    ylabel: yl?.textContent, overlap: yl && tk ? yl.getBoundingClientRect().right > tk.getBoundingClientRect().left : null,
+    classLabel: document.querySelector("#silt-month-class .silt-hist-ylabel")?.textContent };
+})));
 // Collapse at 1366: state kept, 3D grows, no refetch
 const st = () => p.evaluate(() => ({ m: document.querySelector(".silt-month-btn.active")?.textContent, y: document.querySelector(".silt-year-btn.active")?.textContent, k: document.getElementById("silt-summary").innerText.length }));
 const s0 = await st(), f0 = rasterFetches;

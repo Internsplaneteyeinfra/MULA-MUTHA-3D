@@ -33,7 +33,23 @@ function newId() {
 function applySpeed(s, multiplier) {
   const mult = Math.max(0.1, Math.min(120, Number(multiplier) || 1));
   s.playbackMultiplier = mult;
-  s.playbackSpeedHoursPerSec = basePlaybackHoursPerSec(s.input.simulationPeriodHours) * mult;
+  // 1× plays the whole computed run (rain + response + recession) in ~5 minutes.
+  s.playbackSpeedHoursPerSec = basePlaybackHoursPerSec(runHours(s)) * mult;
+}
+
+function runHours(s) {
+  return Math.max(1, Number(s.meta?.totals?.totalHours) || s.samples?.at(-1)?.tHours || s.input.durationHours);
+}
+
+/** Timestamped series is built once per computed run, not on every UI frame. */
+function timedSeries(s) {
+  if (s._timed && s._timedFor === s.samples) return s._timed;
+  s._timed = s.samples.map((sample) => ({
+    ...sample,
+    timestamp: new Date(s.startedAt + Number(sample.tHours || 0) * 3600000).toISOString(),
+  }));
+  s._timedFor = s.samples;
+  return s._timed;
 }
 
 /**
@@ -42,7 +58,8 @@ function applySpeed(s, multiplier) {
 export function startSimulation(input) {
   const cfg = normalizeRainfallInput(input);
   const reachGeometry = input.reachGeometry || null;
-  const series = buildRainfallResponseSeries(cfg, { reachGeometry });
+  const floodStatsAt = typeof input.floodStatsAt === "function" ? input.floodStatsAt : null;
+  const series = buildRainfallResponseSeries(cfg, { reachGeometry, floodStatsAt });
   const id = newId();
   const session = {
     id,
@@ -55,6 +72,7 @@ export function startSimulation(input) {
     samples: series.samples,
     peak: series.peak,
     reachGeometry,
+    floodStatsAt,
     /** Simulation clock (hours along series) — continues after rainfall ends. */
     tHours: 0,
     playbackMultiplier: cfg.playbackSpeed,
@@ -76,7 +94,8 @@ export function updateSimulation(id, patch = {}) {
   if (!s) throw notFound(id);
   const cfg = normalizeRainfallInput({ ...s.input, ...patch });
   if (patch.reachGeometry) s.reachGeometry = patch.reachGeometry;
-  const series = buildRainfallResponseSeries(cfg, { reachGeometry: s.reachGeometry });
+  if (typeof patch.floodStatsAt === "function") s.floodStatsAt = patch.floodStatsAt;
+  const series = buildRainfallResponseSeries(cfg, { reachGeometry: s.reachGeometry, floodStatsAt: s.floodStatsAt });
   s.input = cfg;
   s.meta = series.meta;
   s.samples = series.samples;
@@ -158,7 +177,7 @@ export function stepSimulation(id, direction) {
   const s = sessions.get(id);
   if (!s) throw notFound(id);
   advance(s);
-  const step = Math.max(0.05, Number(s.input.dtHours) || 0.25);
+  const step = Math.max(1 / 60, Number(s.input.dtHours) || 1 / 60);
   return seekSimulation(id, s.tHours + Math.sign(Number(direction) || 0) * step);
 }
 
@@ -228,7 +247,7 @@ function snapshot(s) {
       : sample;
   const currentTimed = timestampSample(current);
   const peakTimed = timestampSample(s.peak);
-  const seriesTimed = s.samples.map(timestampSample);
+  const seriesTimed = timedSeries(s);
   if (result?.current_sample) result.current_sample = currentTimed;
 
   return {
@@ -241,7 +260,7 @@ function snapshot(s) {
     input: {
       depth_mm: s.input.depthMm,
       duration_hours: s.input.durationHours,
-      simulation_period_hours: s.input.simulationPeriodHours,
+      simulation_period_hours: runHours(s),
       intensity_mm_hr: s.meta.input.intensityMmHr,
       distribution: s.input.distribution,
       recession_hours: s.input.recessionHours,
@@ -277,7 +296,7 @@ function snapshot(s) {
     playback: {
       multiplier: s.playbackMultiplier,
       hours_per_sec: round(s.playbackSpeedHoursPerSec, 6),
-      base_hours_per_sec: round(basePlaybackHoursPerSec(s.input.simulationPeriodHours), 6),
+      base_hours_per_sec: round(basePlaybackHoursPerSec(runHours(s)), 6),
       note: "Playback speed changes wall-clock pacing only — hydrological series unchanged.",
     },
     current: currentTimed,

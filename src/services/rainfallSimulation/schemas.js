@@ -40,7 +40,14 @@ export const STAGE_AFFECTED_MIN_M = 0.02;
  * Documented maximum horizon — not every event uses this full length.
  */
 // Seven-day rainfall events need additional time for the routed response to recede.
-export const MAX_SIM_HORIZON_HOURS = 192;
+// 168 h of rain + up to 48 h for routed runoff and reach storage to drain.
+export const MAX_SIM_HORIZON_HOURS = 216;
+
+/**
+ * Baseline tolerance for recovery: the river is "back to baseline" once its water level is
+ * within this distance of the pre-event level after the peak (same threshold as "affected").
+ */
+export const RECOVERY_TOLERANCE_M = 0.02;
 
 /**
  * Direct-runoff fraction of peak at which the river is treated as stabilized
@@ -57,8 +64,17 @@ export const STABILIZE_HOLD_STEPS = 3;
  */
 export const REAL_MINUTES_FOR_SIM_PERIOD_AT_1X = 5;
 
-/** Preset playback multipliers relative to 1× base mapping. */
-export const RAINFALL_DURATION_PRESETS = Object.freeze([1, 6, 12, 24, 48, 72, 168]);
+/** Preset rainfall durations: each hour through 24 h, then whole days through 7 days. */
+export const RAINFALL_DURATION_PRESETS = Object.freeze([
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+  48, 72, 96, 120, 144, 168,
+]);
+/** Exact labels for the duration presets (hours → "1 hour" … "24 hours", "2 days" … "7 days"). */
+export function durationLabel(hours) {
+  const h = Number(hours);
+  if (h >= 48 && h % 24 === 0) return `${h / 24} days`;
+  return h === 1 ? "1 hour" : `${h} hours`;
+}
 export const PLAYBACK_SPEED_PRESETS = Object.freeze([1, 2, 5, 10, 30]);
 
 export const SIM_STATUSES = Object.freeze({
@@ -111,16 +127,22 @@ export function basePlaybackHoursPerSec(simulationPeriodHours) {
 export function normalizeRainfallInput(raw = {}) {
   const depthMm = clamp(Number(raw.depthMm), 0, 800);
   const durationHours = clamp(Number(raw.durationHours), 1, 168);
-  const simulationPeriodHours = Math.max(
-    durationHours,
-    clamp(Number(raw.simulationPeriodHours) || durationHours, 1, 168),
-  );
+  // The run length is no longer a user setting: the engine runs until the river is back at its
+  // pre-event level (or the horizon). This only sets the minimum run length.
+  const simulationPeriodHours = durationHours;
+  // No verified temporal rainfall distribution exists for this AOI → uniform scenario distribution.
   const distributions = ["uniform", "front-loaded", "center-peaked", "back-loaded", "intermittent"];
   const distribution = distributions.includes(raw.distribution) ? raw.distribution : "uniform";
-  const baseflowM3s = Number.isFinite(Number(raw.baseflowM3s))
+  const baseflowM3s = raw.baseflowM3s != null && Number.isFinite(Number(raw.baseflowM3s))
     ? clamp(Number(raw.baseflowM3s), 0, 3000)
     : null;
-  const dtHours = clamp(Number(raw.dtHours) || 0.25, 0.1, 1);
+  // Live (NadiTwin) discharge and WSE at the selected chainage: the hydraulic reference state.
+  const referenceQM3s = raw.referenceQM3s != null && Number.isFinite(Number(raw.referenceQM3s))
+    ? clamp(Number(raw.referenceQM3s), 0, 5000)
+    : null;
+  const baselineWseM = raw.baselineWseM != null && Number.isFinite(Number(raw.baselineWseM)) ? Number(raw.baselineWseM) : null;
+  // One-minute rainfall pulses. Coarser steps are accepted when a caller sets them.
+  const dtHours = clamp(Number(raw.dtHours) || 1 / 60, 1 / 60, 1);
   // null → engine chooses post-rain horizon from UH + stabilize (not a fixed 8–10 h).
   let recessionHours = null;
   if (raw.recessionHours != null && Number.isFinite(Number(raw.recessionHours))) {
@@ -133,6 +155,8 @@ export function normalizeRainfallInput(raw = {}) {
     simulationPeriodHours,
     distribution,
     baseflowM3s,
+    referenceQM3s,
+    baselineWseM,
     dtHours,
     recessionHours,
     playbackSpeed,

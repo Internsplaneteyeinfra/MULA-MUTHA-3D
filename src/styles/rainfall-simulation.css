@@ -1016,3 +1016,10 @@
 .rainfall-left-dock .rainfall-chart-tabs { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; gap: 3px; }
 .rainfall-left-dock .rainfall-chart-tabs button { flex: 1 1 auto; min-width: 0; padding: 3px 4px; font-size: 9.5px; overflow: hidden; text-overflow: ellipsis; }
 .rainfall-left-dock .rainfall-graph__tools { flex: 0 0 auto; }
+
+/* Rainfall inputs: duration + fixed uniform distribution (no period / pattern dropdowns) */
+.rain-selects { grid-template-columns: repeat(2, 1fr); }
+.rain-selects .rain-static { display: flex; align-items: center; height: 24px; padding: 0 7px; border-radius: 7px; border: 1px solid rgba(102, 226, 244, 0.22); background: rgba(8, 39, 55, 0.45); color: #e9fbff; font: 600 10.5px/1 Inter, system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: help; }
+.rainfall-chart-legend [data-el="graph-series3"]::before { content: ""; display: inline-block; width: 12px; height: 2px; margin: 0 4px 2px 0; vertical-align: middle; background: var(--c, #ccc); }
+.rainfall-chart-legend [data-el="graph-series3"][hidden] { display: none; }
+.rainfall-timeline__labels [data-el="sim-hour"] { white-space: nowrap; }

@@ -204,6 +204,13 @@ function axisMax(values) {
   return Math.ceil((max * 1.08) / step) * step;
 }
 
+/** Shorter axis title for short charts (same quantity and unit). */
+function shortYLabel(label) {
+  if (/volume/i.test(label)) return "Volume (m³)";
+  if (/area/i.test(label)) return "Area (%)";
+  return label;
+}
+
 /** Host size in CSS px; the chart is drawn 1:1 so it fills its panel and labels stay at their CSS size. */
 function chartBox(host) {
   const w = Math.round(host?.clientWidth || 0);
@@ -213,7 +220,7 @@ function chartBox(host) {
 
 function chartSvg(yLabel, ticks, body, aria, host) {
   const { w, h } = chartBox(host);
-  const left = 52;
+  const left = 64; // room for the rotated axis title + tick numbers without overlap
   const right = 8;
   const top = 12;
   const bottom = 30;
@@ -233,7 +240,7 @@ function chartSvg(yLabel, ticks, body, aria, host) {
     return `<rect x="${x.toFixed(1)}" y="${top}" width="${(plotW / 12).toFixed(1)}" height="${plotH}" class="silt-hist-hit" data-hist-month="${i}"/>`;
   }).join("");
   return `<svg class="silt-hist-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${aria}">` +
-    `<text x="16" y="${top + plotH / 2}" class="silt-hist-ylabel" transform="rotate(-90 16 ${top + plotH / 2})">${yLabel}</text>` +
+    `<text x="12" y="${top + plotH / 2}" class="silt-hist-ylabel" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 12 ${top + plotH / 2})">${plotH < yLabel.length * 6.6 ? shortYLabel(yLabel) : yLabel}</text>` +
     lines + body(left, top, plotW, plotH) + labels +
     `<text x="${(left + plotW / 2).toFixed(1)}" y="${h - 3}" class="silt-hist-axis" text-anchor="middle">Month</text>` +
     hits + `</svg>`;
