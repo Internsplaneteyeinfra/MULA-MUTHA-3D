@@ -1,4 +1,2 @@
-goto done 2026-11-30T10:16:55.589Z
-scene ready 2026-11-30T10:17:32.098Z
-attempt 1 interrupted: Error: page.evaluate: Execution context was destroyed, most likely because of a navigation.
-attempt 2 interrupted: Error: page.evaluate: Execution context was destroyed, most likely because of a navigation.
+goto done 2026-11-30T11:42:02.619Z
+scene ready 2026-11-30T11:43:05.166Z

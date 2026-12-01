@@ -10,11 +10,14 @@ import {
   resumeRainfallSimulation,
   resetRainfallSimulation,
   setRainfallPlaybackSpeed,
+  seekRainfallSimulation,
+  stepRainfallSimulation,
   previewSeries,
   getSceneReachGeometry,
   SIM_STATUSES,
   PHASE_STATUSES,
   PLAYBACK_SPEED_PRESETS,
+  RAINFALL_DURATION_PRESETS,
 } from "../../services/rainfallSimulation/RainfallSimulationService.js";
 import {
   composeCoupled,
@@ -35,6 +38,29 @@ export function mountRainfallSimulationPanel(root) {
   dock.className = "rainfall-left-dock";
   dock.hidden = true;
   root.appendChild(dock);
+  const timeline = document.createElement("div");
+  timeline.className = "rainfall-timeline map-chrome";
+  timeline.hidden = true;
+  timeline.setAttribute("aria-label", "Rainfall simulation timeline");
+  timeline.innerHTML = `
+    <button type="button" class="rainfall-timeline__step" data-timeline-step="-1" aria-label="Previous timestep">‹</button>
+    <div class="rainfall-timeline__main">
+      <div class="rainfall-timeline__labels">
+        <span data-el="sim-date">Simulation not started</span>
+        <span data-el="sim-hour">0.00 h</span>
+      </div>
+      <div class="rainfall-timeline__track">
+        <span class="rainfall-timeline__marker rainfall-timeline__marker--rain-start" data-el="rain-start" title="Rainfall starts"></span>
+        <span class="rainfall-timeline__marker rainfall-timeline__marker--rain-end" data-el="rain-end" title="Rainfall ends"></span>
+        <span class="rainfall-timeline__marker rainfall-timeline__marker--peak-q" data-el="peak-q" title="Peak discharge"></span>
+        <span class="rainfall-timeline__marker rainfall-timeline__marker--peak-stage" data-el="peak-stage" title="Peak modelled water level"></span>
+        <input type="range" min="0" max="1" step="0.25" value="0" data-el="timeline-range" aria-label="Simulation time" disabled />
+      </div>
+      <div class="rainfall-timeline__legend"><span>Rain starts</span><span>Rain ends</span><span>Peak flow / level</span></div>
+    </div>
+    <button type="button" class="rainfall-timeline__step" data-timeline-step="1" aria-label="Next timestep">›</button>
+  `;
+  root.appendChild(timeline);
 
   const panel = document.createElement("section");
   panel.className = "rainfall-panel";
@@ -68,15 +94,46 @@ export function mountRainfallSimulationPanel(root) {
       <p class="rainfall-section__label">Rainfall Event</p>
       <div class="rainfall-field">
         <div class="rainfall-field__row"><span>Total rainfall</span><b data-el="depth-label">10.0 mm</b></div>
-        <input type="range" min="0" max="100" step="1" value="10" data-el="depth" aria-label="Total rainfall in millimetres" />
+        <input type="range" min="0" max="800" step="0.1" value="36" data-el="depth" aria-label="Total rainfall in millimetres" />
       </div>
       <div class="rainfall-field">
-        <div class="rainfall-field__row"><span>Duration</span><b data-el="dur-label">2.0 h</b></div>
-        <input type="range" min="1" max="24" step="0.5" value="2" data-el="dur" aria-label="Rainfall duration in hours" />
+        <div class="rainfall-field__row"><span>Rainfall duration</span><b data-el="dur-label">6.0 h</b></div>
+        <select data-el="dur" aria-label="Rainfall event duration">
+          ${RAINFALL_DURATION_PRESETS.map((hours) => `<option value="${hours}"${hours === 6 ? " selected" : ""}>${hours === 168 ? "7 days" : `${hours} hours`}</option>`).join("")}
+        </select>
+      </div>
+      <div class="rainfall-field">
+        <div class="rainfall-field__row"><span>Simulation period</span><b data-el="period-label">24 h</b></div>
+        <select data-el="period" aria-label="Simulation period">
+          ${RAINFALL_DURATION_PRESETS.map((hours) => `<option value="${hours}"${hours === 24 ? " selected" : ""}>${hours === 168 ? "7 days" : `${hours} hours`}</option>`).join("")}
+        </select>
+      </div>
+      <div class="rainfall-field">
+        <div class="rainfall-field__row"><span>Rainfall pattern</span></div>
+        <select data-el="distribution" aria-label="Rainfall time distribution">
+          <option value="uniform">Uniform</option>
+          <option value="front-loaded">Front-loaded</option>
+          <option value="center-peaked">Center-peaked</option>
+          <option value="back-loaded">Back-loaded</option>
+        </select>
       </div>
       <div class="rainfall-readout">
-        <div class="rainfall-readout__card"><span>Avg intensity</span><strong data-el="intensity">5.00 mm/hr</strong></div>
+        <div class="rainfall-readout__card rainfall-readout__card--wide">
+          <div class="rainfall-field__row"><span>Average intensity</span><strong data-el="intensity">6.00 mm/hr</strong></div>
+          <input type="range" min="0" max="133.3" step="0.1" value="6" data-el="intensity-control" aria-label="Average rainfall intensity in millimetres per hour" />
+        </div>
+        <div class="rainfall-readout__card"><span>Accumulated</span><strong data-el="accumulated">0.0 mm</strong></div>
+        <div class="rainfall-readout__card"><span>Current intensity</span><strong data-el="current-intensity">0.00 mm/hr</strong></div>
+        <div class="rainfall-readout__card"><span>Rain remaining</span><strong data-el="remaining">6.0 h</strong></div>
       </div>
+    </div>
+    <div class="rainfall-section">
+      <p class="rainfall-section__label">Upstream Scenario Inflow</p>
+      <div class="rainfall-field">
+        <div class="rainfall-field__row"><span>Scenario discharge</span><b data-el="upstream-label">— m³/s</b></div>
+        <input type="range" min="0" max="3000" step="5" value="15" data-el="upstream" aria-label="Scenario upstream discharge in cubic metres per second" />
+      </div>
+      <small class="rainfall-note">Scenario input only; rainfall runoff is added once downstream.</small>
     </div>
 
     <div class="rainfall-controls">
@@ -104,8 +161,10 @@ export function mountRainfallSimulationPanel(root) {
         <div class="rainfall-metric"><span>Source discharge</span><strong data-m="SrcQ">—</strong></div>
         <div class="rainfall-metric"><span>Scenario discharge</span><strong data-m="ScenQ">—</strong></div>
         <div class="rainfall-metric"><span>Rainfall runoff</span><strong data-m="Runoff">0 m³/s</strong></div>
-        <div class="rainfall-metric"><span>Combined inflow</span><strong data-m="CombQ">—</strong></div>
+        <div class="rainfall-metric"><span>Current discharge</span><strong data-m="CombQ">—</strong></div>
+        <div class="rainfall-metric"><span>Peak discharge</span><strong data-m="PeakQ">—</strong></div>
         <div class="rainfall-metric"><span>Water-level rise</span><strong data-m="dStage">+0.00 m</strong></div>
+        <div class="rainfall-metric"><span>Peak modelled level</span><strong data-m="PeakStage">—</strong></div>
         <div class="rainfall-metric"><span>River water level</span><strong data-m="Stage">—</strong></div>
         <div class="rainfall-metric"><span>River volume</span><strong data-m="VolExtra">—</strong></div>
         <div class="rainfall-metric"><span>Floodplain volume</span><strong data-m="VolFlood">N/A</strong></div>
@@ -119,6 +178,17 @@ export function mountRainfallSimulationPanel(root) {
         <span>Max water-level rise</span>
         <strong data-m="peakDs">—</strong>
       </div>
+      <div class="rainfall-flood-status"><span>Flood status</span><strong data-el="flood-status">Thresholds not set</strong></div>
+      <details class="rainfall-thresholds">
+        <summary>Set scenario stage thresholds</summary>
+        <small>Relative model level (m), not official warning levels. Enter all four in increasing order.</small>
+        <div class="rainfall-thresholds__grid">
+          <label>Warning <input type="number" min="0" step="0.01" data-threshold="warning" /></label>
+          <label>Moderate <input type="number" min="0" step="0.01" data-threshold="moderate" /></label>
+          <label>Major <input type="number" min="0" step="0.01" data-threshold="major" /></label>
+          <label>Severe <input type="number" min="0" step="0.01" data-threshold="severe" /></label>
+        </div>
+      </details>
     </div>
 
     <div class="rainfall-section">
@@ -133,11 +203,12 @@ export function mountRainfallSimulationPanel(root) {
     </div>
 
     <div class="rainfall-info-pop" data-el="info" hidden>
-      MODELLED / UNCALIBRATED. Storage is ΔV = ∫(Qin − Qout) dt on the mapped channel
-      width. Rainfall becomes SCS-CN excess runoff and is added once. It is not written
-      back into NadiTwin discharge. Flood spread is the horizontal distance beyond the
-      mapped water edge where the DTM is below the water surface and connected to the
-      river. Relative stage is not MSL. Not engineering-verified.
+      SCENARIO ESTIMATE / UNCALIBRATED, not live or engineering-verified. Rainfall uses
+      a depth-normalized SCS-CN loss model and routed triangular unit hydrograph. The
+      upstream slider is a scenario boundary; lateral runoff is added once. Stage uses
+      assumed quasi-steady Manning parameters. Connected flood spread uses the sampled
+      FABDEM DTM, not a 2D hydraulic solver. Relative level is not MSL; local calibration,
+      surveyed sections, bridge hydraulics and verified warning thresholds are unavailable.
     </div>
   `;
 
@@ -147,9 +218,14 @@ export function mountRainfallSimulationPanel(root) {
     if (node.textContent.trim() === "N/A") node.closest(".rainfall-metric").style.display = "none";
   });
   const depthInput = el('[data-el="depth"]');
+  const intensityInput = el('[data-el="intensity-control"]');
   const durInput = el('[data-el="dur"]');
+  const periodInput = el('[data-el="period"]');
+  const distributionInput = el('[data-el="distribution"]');
+  const upstreamInput = el('[data-el="upstream"]');
   const chartCanvas = el('[data-el="chart"]');
   const ctx = chartCanvas.getContext("2d");
+  const timelineRange = timeline.querySelector('[data-el="timeline-range"]');
 
   let simId = state.rainfallSim?.id || null;
   let status = state.rainfallSim?.status || SIM_STATUSES.READY;
@@ -160,12 +236,23 @@ export function mountRainfallSimulationPanel(root) {
   let raf = 0;
   let generation = 0;
   let applyingRiver = false;
+  let areaHistory = state.rainfallSim?.areaHistory || [];
+  let areaSampleFrame = 0;
+  const initialQ = readLiveSource();
+  const initialBaseflow = initialQ.qChainage ?? initialQ.qOut ?? initialQ.qUp;
+  upstreamInput.value = String(Math.round(Math.min(3000, Math.max(0, Number.isFinite(initialBaseflow) ? initialBaseflow : 15))));
 
   function depthMm() {
     return Number(depthInput.value) || 0;
   }
   function durationHours() {
-    return Number(durInput.value) || 1;
+    return Number(durInput.value) || 6;
+  }
+  function simulationPeriodHours() {
+    return Number(periodInput.value) || 24;
+  }
+  function distribution() {
+    return distributionInput.value || "uniform";
   }
 
   function syncSpeedButtons() {
@@ -178,9 +265,66 @@ export function mountRainfallSimulationPanel(root) {
     const d = depthMm();
     const h = durationHours();
     const i = h > 0 ? d / h : 0;
+    intensityInput.max = String(Math.max(0, 800 / h));
+    intensityInput.value = String(i);
     el('[data-el="depth-label"]').textContent = `${d.toFixed(1)} mm`;
-    el('[data-el="dur-label"]').textContent = `${h.toFixed(1)} h`;
+    el('[data-el="dur-label"]').textContent = h === 168 ? "7 days" : `${h.toFixed(1)} h`;
+    const period = simulationPeriodHours();
+    el('[data-el="period-label"]').textContent = period === 168 ? "7 days" : `${period} h`;
     el('[data-el="intensity"]').textContent = `${i.toFixed(2)} mm/hr`;
+    el('[data-el="upstream-label"]').textContent = `${Number(upstreamInput.value || 0).toFixed(0)} m³/s`;
+    const current = state.rainfallSim?.lastSnap;
+    const elapsed = Number(current?.elapsed_hours) || 0;
+    el('[data-el="accumulated"]').textContent = `${Number(current?.rainfall_completed_mm || 0).toFixed(1)} mm`;
+    el('[data-el="current-intensity"]').textContent = `${Number(current?.current?.rainMmHr || 0).toFixed(2)} mm/hr`;
+    el('[data-el="remaining"]').textContent = `${Math.max(0, h - elapsed).toFixed(1)} h`;
+  }
+
+  function recordFloodArea() {
+    areaSampleFrame = 0;
+    const stats = window.__MM_SCENE__?.floodLayer?.userData?.floodStats;
+    const snap = state.rainfallSim?.lastSnap;
+    const areaKm2 = Number(stats?.areaKm2);
+    const tHours = Number(snap?.elapsed_hours);
+    if (!Number.isFinite(areaKm2) || !Number.isFinite(tHours)) return;
+    const last = areaHistory.at(-1);
+    if (last && Math.abs(last.areaKm2 - areaKm2) < 1e-5 && tHours - last.tHours < 1) return;
+    areaHistory = [...areaHistory, { tHours, areaKm2 }].slice(-800);
+    if (state.rainfallSim) state.rainfallSim.areaHistory = areaHistory;
+    if (chartMode === "area") drawChart(snap);
+  }
+
+  function scheduleFloodAreaSample() {
+    if (areaSampleFrame) cancelAnimationFrame(areaSampleFrame);
+    areaSampleFrame = requestAnimationFrame(recordFloodArea);
+  }
+
+  function syncTimeline(snap) {
+    const activeSnap = snap || state.rainfallSim?.lastSnap;
+    timeline.hidden = dock.hidden || !simId || !activeSnap;
+    if (timeline.hidden) return;
+    const total = Math.max(0.25, Number(activeSnap.total_hours) || 0.25);
+    const elapsed = Math.min(total, Math.max(0, Number(activeSnap.elapsed_hours) || 0));
+    const step = Number(activeSnap.meta?.input?.dtHours) || 0.25;
+    timelineRange.max = String(total);
+    timelineRange.step = String(step);
+    timelineRange.value = String(elapsed);
+    timelineRange.disabled = false;
+    const start = new Date(activeSnap.simulation_started_at || Date.now());
+    const simulated = new Date(start.getTime() + elapsed * 3600000);
+    timeline.querySelector('[data-el="sim-date"]').textContent =
+      Number.isNaN(simulated.getTime()) ? "Scenario time" : simulated.toLocaleString("en-IN");
+    timeline.querySelector('[data-el="sim-hour"]').textContent = `${elapsed.toFixed(2)} / ${total.toFixed(2)} h`;
+
+    const place = (selector, hours) => {
+      const marker = timeline.querySelector(selector);
+      marker.style.left = `${Math.max(0, Math.min(100, (Number(hours) || 0) / total * 100))}%`;
+    };
+    place('[data-el="rain-start"]', 0);
+    place('[data-el="rain-end"]', activeSnap.storm_end_hours);
+    const peakTime = activeSnap.peak?.tHours ?? activeSnap.peak_metrics?.time_hours ?? 0;
+    place('[data-el="peak-q"]', peakTime);
+    place('[data-el="peak-stage"]', peakTime);
   }
 
   function friendlyPhase(p) {
@@ -240,6 +384,19 @@ export function mountRainfallSimulationPanel(root) {
   function applyMetrics(sample, snap) {
     const r = snap?.result;
     const totals = snap?.meta?.totals || series?.meta?.totals;
+    const peak = snap?.peak || null;
+    setMetric(
+      "PeakQ",
+      Number.isFinite(Number(peak?.Q_m3s ?? totals?.peakQm3s))
+        ? `${Number(peak?.Q_m3s ?? totals?.peakQm3s).toFixed(1)} m³/s`
+        : "—",
+    );
+    setMetric(
+      "PeakStage",
+      Number.isFinite(Number(peak?.stageM ?? totals?.peakStageM))
+        ? `${Number(peak?.stageM ?? totals?.peakStageM).toFixed(2)} m rel`
+        : "—",
+    );
     const peakDs = r?.maximum_stage_rise_m ?? totals?.peakDeltaStageM;
     if (peakDs != null && Number.isFinite(Number(peakDs))) {
       setMetric("peakDs", `${Number(peakDs) >= 0 ? "+" : ""}${Number(peakDs).toFixed(3)} m`);
@@ -253,23 +410,27 @@ export function mountRainfallSimulationPanel(root) {
         active: false, running: false, paused: false, status, runoffQ: 0, engineRiseM: 0,
         rainMmHr: 0, volumeExtraM3: null, volumeM3: null, affectedKm: null, peakRiseM: null,
       }));
+      syncTimeline(snap);
       return;
     }
 
     paintView(composeCoupled(coupledSample(sample, snap)));
+    syncTimeline(snap);
   }
 
   function paintView(view) {
     if (!view) return;
     paintCouple(view);
+    paintFloodStatus(view);
     const fill = state.riverFill?.ownsVisual ? state.riverFill : null;
     const sourceQ = fill?.sourceQ ?? view.sourceQ;
     const runoffQ = fill ? fill.runoffQ : view.runoffQ;
     const combinedQ = fill?.qIn ?? view.combinedQ;
     const rise = fill?.riseM ?? view.visualRiseM ?? 0;
-    const stage = fill?.stageRel ?? view.simulatedStageRel;
+    const stage = fill?.stageRel ?? view.simulatedStageRel ?? view.modelStageM;
     setMetric("SrcQ", Number.isFinite(sourceQ) ? `${sourceQ.toFixed(1)} m³/s` : "N/A", !Number.isFinite(sourceQ));
-    setMetric("ScenQ", Number.isFinite(fill?.scenarioQ) ? `${fill.scenarioQ.toFixed(1)} m³/s` : Number.isFinite(sourceQ) ? `${(sourceQ + (view.dischargeDeltaM3s || 0)).toFixed(1)} m³/s` : "N/A");
+    const scenarioQ = Number(view.upstreamQ) + (view.dischargeDeltaM3s || 0);
+    setMetric("ScenQ", Number.isFinite(fill?.scenarioQ) ? `${fill.scenarioQ.toFixed(1)} m³/s` : Number.isFinite(scenarioQ) ? `${scenarioQ.toFixed(1)} m³/s` : "N/A");
     setMetric("Runoff", Number.isFinite(runoffQ) ? `${runoffQ.toFixed(1)} m³/s` : "0.0 m³/s");
     setMetric("CombQ", Number.isFinite(combinedQ) ? `${combinedQ.toFixed(1)} m³/s` : "N/A", !Number.isFinite(combinedQ));
     setMetric("dStage", `${rise >= 0 ? "+" : ""}${Number(rise).toFixed(3)} m`);
@@ -300,6 +461,31 @@ export function mountRainfallSimulationPanel(root) {
     );
   }
 
+  function paintFloodStatus(view) {
+    const node = el('[data-el="flood-status"]');
+    const levels = ["warning", "moderate", "major", "severe"].map((key) => {
+      const raw = panel.querySelector(`[data-threshold="${key}"]`).value.trim();
+      const value = raw === "" ? null : Number(raw);
+      return Number.isFinite(value) ? value : null;
+    });
+    if (levels.some((value) => value == null)) {
+      node.textContent = "Scenario thresholds not set";
+      return;
+    }
+    if (!(levels[0] < levels[1] && levels[1] < levels[2] && levels[2] < levels[3])) {
+      node.textContent = "Thresholds must increase";
+      return;
+    }
+    const level = Number(view.modelStageM);
+    if (!Number.isFinite(level)) {
+      node.textContent = "Model level unavailable";
+      return;
+    }
+    const classes = ["Normal", "Warning", "Moderate Flood", "Major Flood", "Severe Flood"];
+    const index = level >= levels[3] ? 4 : level >= levels[2] ? 3 : level >= levels[1] ? 2 : level >= levels[0] ? 1 : 0;
+    node.textContent = `${classes[index]} · scenario only`;
+  }
+
   function coupledSample(sample, snap) {
     const cur = sample || snap?.current_sample || snap?.result?.current_sample || null;
     const running = status === SIM_STATUSES.RUNNING;
@@ -312,6 +498,8 @@ export function mountRainfallSimulationPanel(root) {
       status,
       runoffQ: Number(cur?.qDirect_m3s) || 0,
       engineRiseM: Number(cur?.deltaStageM ?? snap?.result?.current_stage_rise_m) || 0,
+      upstreamQ: Number(snap?.meta?.input?.baseflowM3s),
+      modelStageM: Number(cur?.stageM),
       rainMmHr: Number(cur?.rainMmHr ?? snap?.result?.rainfall_intensity_mm_hr) || 0,
       volumeExtraM3: snap?.result?.additional_volume_m3 ?? cur?.volumeExtraM3 ?? null,
       volumeM3: snap?.result?.current_volume_m3 ?? cur?.volumeM3 ?? null,
@@ -336,9 +524,7 @@ export function mountRainfallSimulationPanel(root) {
   }
 
   function sourceBaseflow() {
-    const src = readLiveSource();
-    const q = src.qChainage ?? src.qOut ?? src.qUp;
-    return Number.isFinite(q) ? q : undefined;
+    return Math.max(0, Math.min(3000, Number(upstreamInput.value) || 0));
   }
 
   async function applyRiver(sample, snap) {
@@ -376,11 +562,26 @@ export function mountRainfallSimulationPanel(root) {
     const pts =
       series?.samples ||
       snap?.series ||
-      previewSeries({ depthMm: depthMm(), durationHours: durationHours() }).samples;
+      previewSeries({
+        depthMm: depthMm(),
+        durationHours: durationHours(),
+        simulationPeriodHours: simulationPeriodHours(),
+        distribution: distribution(),
+        baseflowM3s: sourceBaseflow(),
+      }).samples;
     if (chartMode === "area") {
+      if (areaHistory.length > 0) {
+        strokeSeries(
+          areaHistory.map((point) => point.tHours),
+          areaHistory.map((point) => point.areaKm2),
+          snap?.total_hours || areaHistory.at(-1).tHours,
+          snap?.elapsed_hours,
+        );
+        return;
+      }
       ctx.fillStyle = "rgba(180, 210, 220, 0.8)";
       ctx.font = "11px ui-sans-serif, system-ui, sans-serif";
-      ctx.fillText("Flooded area N/A until the filling clock runs", 12, h / 2);
+      ctx.fillText("Connected DTM area is sampled during playback", 12, h / 2);
       return;
     }
     if (!pts?.length) return;
@@ -389,12 +590,17 @@ export function mountRainfallSimulationPanel(root) {
       snap?.storm_end_hours ?? series?.meta?.input?.durationHours ?? durationHours();
     const src = readLiveSource();
     const sourceQ = src.qChainage ?? src.qOut ?? src.qUp;
+    const scenarioBaseflow = Number(
+      snap?.meta?.input?.baseflowM3s ?? series?.meta?.input?.baseflowM3s ?? sourceBaseflow(),
+    );
     const adj = getScenarioAdjustments();
     const xs = pts.map((p) => p.tHours);
     const ys = pts.map((p) => {
       if (chartMode === "discharge") {
         const runoff = Number(p.qDirect_m3s) || 0;
-        return Number.isFinite(sourceQ) ? sourceQ + runoff + adj.dischargeDeltaM3s : Number(p.Q_m3s) || 0;
+        return Number.isFinite(scenarioBaseflow)
+          ? scenarioBaseflow + runoff + adj.dischargeDeltaM3s
+          : Number(p.Q_m3s) || 0;
       }
       if (chartMode === "rain") return Number(p.rainMmHr) || 0;
       return flowRiseM(sourceQ, Number(p.qDirect_m3s) || 0, adj.dischargeDeltaM3s, p.deltaStageM) + adj.stageAdjustM;
@@ -407,6 +613,7 @@ export function mountRainfallSimulationPanel(root) {
     const padB = 14;
     let yMin = Math.min(...ys, 0);
     let yMax = Math.max(...ys, 0.01);
+    if (chartMode === "discharge") yMax = Math.max(yMax, 3000);
     if (yMax === yMin) yMax = yMin + 0.01;
     const xAt = (t) => padL + ((t - x0) / (x1 - x0)) * (w - padL - padR);
 
@@ -419,7 +626,6 @@ export function mountRainfallSimulationPanel(root) {
     ctx.moveTo(padL, h - padB);
     ctx.lineTo(w - padR, h - padB);
     ctx.stroke();
-
     ctx.strokeStyle = chartMode === "discharge" ? "#7ee0a8" : chartMode === "rain" ? "#9ecbff" : "#5ee0f5";
     ctx.lineWidth = 1.7;
     ctx.beginPath();
@@ -453,6 +659,11 @@ export function mountRainfallSimulationPanel(root) {
     ctx.font = "9px ui-sans-serif, system-ui, sans-serif";
     ctx.fillText("0 h", padL, h - 2);
     ctx.fillText(`${x1.toFixed(0)} h`, w - padR - 22, h - 2);
+    if (chartMode === "discharge") {
+      ctx.fillStyle = "rgba(160, 190, 205, 0.78)";
+      ctx.fillText("3,000 m³/s", padL + 2, padT + 8);
+      ctx.fillText("0", padL + 2, h - padB - 2);
+    }
   }
 
   function strokeSeries(xs, ys, xEnd, tNow) {
@@ -483,6 +694,13 @@ export function mountRainfallSimulationPanel(root) {
       else ctx.lineTo(x, y);
     }
     ctx.stroke();
+    if (xs.length === 1) {
+      const y = padT + (h - padT - padB) - ((ys[0] - yMin) / (yMax - yMin)) * (h - padT - padB);
+      ctx.fillStyle = chartMode === "area" ? "#f0d080" : "#5ee0f5";
+      ctx.beginPath();
+      ctx.arc(xAt(xs[0]), y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (Number.isFinite(tNow)) {
       ctx.strokeStyle = "rgba(255, 210, 100, 0.9)";
       ctx.beginPath();
@@ -505,9 +723,14 @@ export function mountRainfallSimulationPanel(root) {
       lastSnap: snap || null,
       depthMm: depthMm(),
       durationHours: durationHours(),
+      simulationPeriodHours: simulationPeriodHours(),
+      distribution: distribution(),
+      baseflowM3s: sourceBaseflow(),
+      areaHistory,
       chartMode,
       playbackMult,
     };
+    syncLabels();
   }
 
   async function tick() {
@@ -525,6 +748,7 @@ export function mountRainfallSimulationPanel(root) {
       await applyRiver(snap.current, snap, { settled: done });
       drawChart(snap);
       persist(snap);
+      scheduleFloodAreaSample();
       if (status === SIM_STATUSES.RUNNING) {
         raf = requestAnimationFrame(() => void tick());
       } else {
@@ -552,18 +776,23 @@ export function mountRainfallSimulationPanel(root) {
       const snap = await startRainfallSimulation({
         depthMm: depthMm(),
         durationHours: durationHours(),
+        simulationPeriodHours: simulationPeriodHours(),
+        distribution: distribution(),
         playbackSpeed: playbackMult,
         baseflowM3s: sourceBaseflow(),
         reachGeometry: getSceneReachGeometry(),
       });
       simId = snap.simulation_id;
+      areaHistory = [];
       series = { samples: snap.series, meta: snap.meta };
       setStatus(SIM_STATUSES.RUNNING, snap.phase || PHASE_STATUSES.RAINING);
+      syncTimeline(snap);
       applyMetrics(snap.current, snap);
       window.__MM_SCENE__?.rainfallSimParticles?.clear?.();
       await applyRiver(snap.current, snap);
       drawChart(snap);
       persist(snap);
+      scheduleFloodAreaSample();
       raf = requestAnimationFrame(() => void tick());
     } catch (err) {
       console.warn("[rainfall-sim] start failed", err);
@@ -576,6 +805,7 @@ export function mountRainfallSimulationPanel(root) {
     const snap = await pauseRainfallSimulation(simId);
     stopLoop();
     setStatus(snap.status, snap.phase);
+    syncTimeline(snap);
     applyMetrics(snap.current, snap);
     drawChart(snap);
     persist(snap);
@@ -587,6 +817,7 @@ export function mountRainfallSimulationPanel(root) {
     window.__MM_SCENE__?.rainfallSimParticles?.setPaused?.(false);
     const snap = await resumeRainfallSimulation(simId);
     setStatus(snap.status, snap.phase);
+    syncTimeline(snap);
     persist(snap);
     raf = requestAnimationFrame(() => void tick());
   }
@@ -602,9 +833,13 @@ export function mountRainfallSimulationPanel(root) {
     }
     simId = null;
     series = null;
+    areaHistory = [];
     phase = PHASE_STATUSES.READY;
     setStatus(SIM_STATUSES.READY, PHASE_STATUSES.READY);
+    timeline.hidden = true;
     persist(null);
+    if (areaSampleFrame) cancelAnimationFrame(areaSampleFrame);
+    areaSampleFrame = 0;
     resetScenarioAdjustments();
     window.__MM_SCENE__?.riverRain?.setPaused?.(false);
     window.__MM_SCENE__?.riverRain?.setIntensity?.(null);
@@ -634,6 +869,11 @@ export function mountRainfallSimulationPanel(root) {
   let updateTimer = 0;
   function onParamsChanged() {
     syncLabels();
+    if (simId && status !== SIM_STATUSES.READY) {
+      areaHistory = [];
+      if (areaSampleFrame) cancelAnimationFrame(areaSampleFrame);
+      areaSampleFrame = 0;
+    }
     clearTimeout(updateTimer);
     updateTimer = window.setTimeout(async () => {
       if (simId && status !== SIM_STATUSES.READY) {
@@ -641,12 +881,15 @@ export function mountRainfallSimulationPanel(root) {
           const snap = await updateRainfallSimulation(simId, {
             depthMm: depthMm(),
             durationHours: durationHours(),
+            simulationPeriodHours: simulationPeriodHours(),
+            distribution: distribution(),
             playbackSpeed: playbackMult,
             baseflowM3s: sourceBaseflow(),
             reachGeometry: getSceneReachGeometry(),
           });
           series = { samples: snap.series, meta: snap.meta };
           setStatus(snap.status, snap.phase);
+          syncTimeline(snap);
           applyMetrics(snap.current, snap);
           drawChart(snap);
           persist(snap);
@@ -659,6 +902,8 @@ export function mountRainfallSimulationPanel(root) {
       series = previewSeries({
         depthMm: depthMm(),
         durationHours: durationHours(),
+        simulationPeriodHours: simulationPeriodHours(),
+        distribution: distribution(),
         baseflowM3s: sourceBaseflow(),
         reachGeometry: getSceneReachGeometry(),
       });
@@ -684,7 +929,66 @@ export function mountRainfallSimulationPanel(root) {
   }
 
   depthInput.addEventListener("input", onParamsChanged);
-  durInput.addEventListener("input", onParamsChanged);
+  intensityInput.addEventListener("input", () => {
+    const depth = Math.min(800, Math.max(0, Number(intensityInput.value) * durationHours()));
+    depthInput.value = String(depth);
+    onParamsChanged();
+  });
+  durInput.addEventListener("change", () => {
+    if (simulationPeriodHours() < durationHours()) periodInput.value = String(durationHours());
+    onParamsChanged();
+  });
+  periodInput.addEventListener("change", () => {
+    if (durationHours() > simulationPeriodHours()) durInput.value = String(simulationPeriodHours());
+    onParamsChanged();
+  });
+  distributionInput.addEventListener("change", onParamsChanged);
+  upstreamInput.addEventListener("input", onParamsChanged);
+
+  async function seekTo(tHours) {
+    if (!simId) return;
+    stopLoop();
+    try {
+      const snap = await seekRainfallSimulation(simId, tHours);
+      series = { samples: snap.series, meta: snap.meta };
+      setStatus(snap.status, snap.phase);
+      applyMetrics(snap.current, snap);
+      drawChart(snap);
+      await applyRiver(snap.current, snap);
+      persist(snap);
+      scheduleFloodAreaSample();
+      syncTimeline(snap);
+    } catch (err) {
+      console.warn("[rainfall-sim] seek", err);
+    }
+  }
+
+  async function stepBy(direction) {
+    if (!simId) return;
+    stopLoop();
+    try {
+      const snap = await stepRainfallSimulation(simId, direction);
+      series = { samples: snap.series, meta: snap.meta };
+      setStatus(snap.status, snap.phase);
+      applyMetrics(snap.current, snap);
+      drawChart(snap);
+      await applyRiver(snap.current, snap);
+      persist(snap);
+      scheduleFloodAreaSample();
+      syncTimeline(snap);
+    } catch (err) {
+      console.warn("[rainfall-sim] timestep", err);
+    }
+  }
+
+  timelineRange.addEventListener("input", () => void seekTo(Number(timelineRange.value)));
+  panel.querySelectorAll("[data-threshold]").forEach((input) => {
+    input.addEventListener("input", () => paintFloodStatus(state.coupledScenario || composeCoupled()));
+  });
+  timeline.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-timeline-step]");
+    if (button) void stepBy(Number(button.getAttribute("data-timeline-step")));
+  });
 
   const hooks = { onClose: null };
 
@@ -772,6 +1076,11 @@ export function mountRainfallSimulationPanel(root) {
       playbackMult = state.rainfallSim.playbackMult || 1;
       if (state.rainfallSim.depthMm != null) depthInput.value = String(state.rainfallSim.depthMm);
       if (state.rainfallSim.durationHours != null) durInput.value = String(state.rainfallSim.durationHours);
+      if (state.rainfallSim.simulationPeriodHours != null) {
+        periodInput.value = String(state.rainfallSim.simulationPeriodHours);
+      }
+      if (state.rainfallSim.distribution) distributionInput.value = state.rainfallSim.distribution;
+      if (state.rainfallSim.baseflowM3s != null) upstreamInput.value = String(state.rainfallSim.baseflowM3s);
       chartMode = state.rainfallSim.chartMode || "stage";
       panel.querySelectorAll("[data-chart]").forEach((b) => {
         b.classList.toggle("is-active", b.getAttribute("data-chart") === chartMode);
@@ -779,6 +1088,7 @@ export function mountRainfallSimulationPanel(root) {
       syncLabels();
       syncSpeedButtons();
       setStatus(status, phase);
+      syncTimeline(state.rainfallSim.lastSnap);
       if (state.rainfallSim.lastSnap) {
         applyMetrics(state.rainfallSim.lastSnap.current, state.rainfallSim.lastSnap);
         drawChart(state.rainfallSim.lastSnap);
@@ -794,6 +1104,7 @@ export function mountRainfallSimulationPanel(root) {
 
   function hide() {
     dock.hidden = true;
+    timeline.hidden = true;
     state.showRainfallBar = false;
     root.classList.remove("rainfall-sim-open");
   }

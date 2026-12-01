@@ -10,9 +10,6 @@
  */
 export const CATCHMENT_AREA_KM2 = 150;
 
-/** Rational / SCS-style runoff coefficient (ASSUMED — Mula–Mutha urbanising basin). */
-export const RUNOFF_COEFFICIENT = 0.45;
-
 /** SCS Curve Number for loss model (ASSUMED CN=70 → moderate soils / mixed land use). */
 export const CURVE_NUMBER = 70;
 
@@ -42,7 +39,8 @@ export const STAGE_AFFECTED_MIN_M = 0.02;
  * Absolute cap on total hydrological simulation length (storm + response).
  * Documented maximum horizon — not every event uses this full length.
  */
-export const MAX_SIM_HORIZON_HOURS = 36;
+// Seven-day rainfall events need additional time for the routed response to recede.
+export const MAX_SIM_HORIZON_HOURS = 192;
 
 /**
  * Direct-runoff fraction of peak at which the river is treated as stabilized
@@ -54,13 +52,14 @@ export const STABILIZE_Q_FRAC = 0.02;
 export const STABILIZE_HOLD_STEPS = 3;
 
 /**
- * Wall-clock mapping at 1×: storm duration hours → 5 real minutes.
+ * Wall-clock mapping at 1×: selected simulation period → 5 real minutes.
  * Playback speed only changes wall-clock pacing — not hydrological results.
  */
-export const REAL_MINUTES_FOR_STORM_AT_1X = 5;
+export const REAL_MINUTES_FOR_SIM_PERIOD_AT_1X = 5;
 
 /** Preset playback multipliers relative to 1× base mapping. */
-export const PLAYBACK_SPEED_PRESETS = Object.freeze([1, 5, 10, 30]);
+export const RAINFALL_DURATION_PRESETS = Object.freeze([1, 6, 12, 24, 48, 72, 168]);
+export const PLAYBACK_SPEED_PRESETS = Object.freeze([1, 2, 5, 10, 30]);
 
 export const SIM_STATUSES = Object.freeze({
   READY: "READY",
@@ -87,7 +86,8 @@ export const PHASE_STATUSES = Object.freeze({
  * @typedef {object} RainfallEventInput
  * @property {number} depthMm
  * @property {number} durationHours
- * @property {"uniform"} [distribution]
+ * @property {number} simulationPeriodHours
+ * @property {"uniform"|"front-loaded"|"center-peaked"|"back-loaded"} [distribution]
  * @property {number} [baseflowM3s]
  * @property {number} [dtHours]
  * @property {number|null} [recessionHours]  null = auto from UH / stabilize
@@ -95,12 +95,12 @@ export const PHASE_STATUSES = Object.freeze({
  */
 
 /**
- * 1× playback: sim-hours per real second so storm duration maps to ~5 minutes.
- * @param {number} durationHours
+ * 1× playback: sim-hours per real second so the selected simulation period maps to ~5 minutes.
+ * @param {number} simulationPeriodHours
  */
-export function basePlaybackHoursPerSec(durationHours) {
-  const stormH = Math.max(1, Number(durationHours) || 1);
-  return stormH / (REAL_MINUTES_FOR_STORM_AT_1X * 60);
+export function basePlaybackHoursPerSec(simulationPeriodHours) {
+  const periodH = Math.max(1, Number(simulationPeriodHours) || 1);
+  return periodH / (REAL_MINUTES_FOR_SIM_PERIOD_AT_1X * 60);
 }
 
 /**
@@ -109,22 +109,28 @@ export function basePlaybackHoursPerSec(durationHours) {
  * @returns {RainfallEventInput}
  */
 export function normalizeRainfallInput(raw = {}) {
-  const depthMm = clamp(Number(raw.depthMm), 0, 100);
-  const durationHours = clamp(Number(raw.durationHours), 1, 24);
-  const distribution = raw.distribution === "uniform" ? "uniform" : "uniform";
+  const depthMm = clamp(Number(raw.depthMm), 0, 800);
+  const durationHours = clamp(Number(raw.durationHours), 1, 168);
+  const simulationPeriodHours = Math.max(
+    durationHours,
+    clamp(Number(raw.simulationPeriodHours) || durationHours, 1, 168),
+  );
+  const distributions = ["uniform", "front-loaded", "center-peaked", "back-loaded"];
+  const distribution = distributions.includes(raw.distribution) ? raw.distribution : "uniform";
   const baseflowM3s = Number.isFinite(Number(raw.baseflowM3s))
-    ? Math.max(0, Number(raw.baseflowM3s))
+    ? clamp(Number(raw.baseflowM3s), 0, 3000)
     : null;
   const dtHours = clamp(Number(raw.dtHours) || 0.25, 0.1, 1);
   // null → engine chooses post-rain horizon from UH + stabilize (not a fixed 8–10 h).
   let recessionHours = null;
   if (raw.recessionHours != null && Number.isFinite(Number(raw.recessionHours))) {
-    recessionHours = clamp(Number(raw.recessionHours), 1, 48);
+    recessionHours = clamp(Number(raw.recessionHours), 1, 24);
   }
   const playbackSpeed = clamp(Number(raw.playbackSpeed) || 1, 0.1, 120);
   return {
     depthMm,
     durationHours,
+    simulationPeriodHours,
     distribution,
     baseflowM3s,
     dtHours,

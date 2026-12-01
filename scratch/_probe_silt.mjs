@@ -1,6 +1,8 @@
 import { chromium } from "playwright";
+import { blockHmr } from "./_vite_stub.mjs";
 const b = await chromium.launch({ headless: true });
 const p = await b.newPage({ viewport: { width: 1600, height: 1000 } });
+await blockHmr(p);
 p.on("pageerror", (e) => console.log("PAGEERROR", String(e).slice(0, 300)));
 await p.goto(`http://localhost:5185/?mode=gis&silt=${Date.now()}`, { waitUntil: "domcontentloaded" });
 console.log("goto done", new Date().toISOString());

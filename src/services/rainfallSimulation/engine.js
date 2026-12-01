@@ -2,7 +2,7 @@
  * Event-based rainfall–runoff → river response engine (client-side).
  *
  * Model (ASSUMED / UNCALIBRATED — not field-calibrated):
- * 1. Uniform rainfall intensity i = depth / duration over the storm window.
+ * 1. A normalized hyetograph distributes the requested depth over the event.
  * 2. Conventional SCS-CN: S = 25400/CN − 254, Ia = 0.2·S.
  *    If cumulative P ≤ Ia, excess Pe = 0 (no fabricated runoff).
  * 3. Triangular unit hydrograph convolution → direct runoff Q(t).
@@ -65,17 +65,20 @@ export function buildRainfallResponseSeries(input, opts = {}) {
     cfg.recessionHours != null
       ? Math.min(cfg.recessionHours, MAX_SIM_HORIZON_HOURS - stormEnd)
       : Math.max(1, autoPostRain);
-  const provisionalEnd = Math.min(MAX_SIM_HORIZON_HOURS, stormEnd + Math.max(0.5, postRainCap));
+  const responseEnd = stormEnd + Math.max(0.5, postRainCap);
+  const provisionalEnd = Math.min(
+    MAX_SIM_HORIZON_HOURS,
+    Math.max(cfg.simulationPeriodHours, responseEnd),
+  );
   const nSteps = Math.max(2, Math.ceil(provisionalEnd / dt) + 1);
+  const rainfallPulsesMm = buildRainfallPulses(cfg, dt);
 
   /** Conventional SCS cumulative excess — no C·P fabrication when Pe = 0. */
   const excessMm = [];
   let cumP = 0;
   let cumPe = 0;
   for (let i = 0; i < nSteps; i++) {
-    const t0 = i * dt;
-    const raining = t0 < stormEnd - 1e-9;
-    const pPulse = raining ? intensityMmHr * dt : 0;
+    const pPulse = rainfallPulsesMm[i] || 0;
     cumP += pPulse;
     const peCum = scsExcessMm(cumP, Ia, S);
     const pePulse = Math.max(0, peCum - cumPe);
@@ -108,6 +111,12 @@ export function buildRainfallResponseSeries(input, opts = {}) {
     stabilized = true;
   } else {
     for (let i = peakIdx; i < nSteps; i++) {
+      // Do not stop during a long storm just because the hydrograph temporarily
+      // approaches its tail; retain one full UH response after the final rain pulse.
+      if (i * dt < stormEnd + uhBaseHours) {
+        hold = 0;
+        continue;
+      }
       const qd = Math.max(0, qDirect[i] || 0);
       if (qd <= thresh) {
         hold += 1;
@@ -120,7 +129,10 @@ export function buildRainfallResponseSeries(input, opts = {}) {
     }
   }
 
-  const endIdx = stabilized ? stabilizeIdx : nSteps - 1;
+  const periodEndIdx = Math.ceil(cfg.simulationPeriodHours / dt);
+  const endIdx = stabilized
+    ? Math.min(nSteps - 1, Math.max(stabilizeIdx, periodEndIdx))
+    : nSteps - 1;
   const maxHorizonReached = !stabilized && provisionalEnd >= MAX_SIM_HORIZON_HOURS - 1e-6;
   const h0 = manningDepth(baseflow);
   const volume0 = geom ? volumeFromGeometry(geom, h0) : null;
@@ -132,7 +144,8 @@ export function buildRainfallResponseSeries(input, opts = {}) {
   for (let i = 0; i <= endIdx; i++) {
     const tHours = i * dt;
     const raining = tHours < stormEnd - 1e-9;
-    const rainPulse = raining ? intensityMmHr * dt : 0;
+    const rainPulse = rainfallPulsesMm[i] || 0;
+    const rainMmHr = rainPulse / dt;
     cumRainMm += rainPulse;
     cumExcessMm += excessMm[i] || 0;
     const Q = baseflow + Math.max(0, qDirect[i] || 0);
@@ -150,13 +163,18 @@ export function buildRainfallResponseSeries(input, opts = {}) {
 
     samples.push({
       tHours: round(tHours, 3),
-      rainMmHr: raining ? round(intensityMmHr, 4) : 0,
+      rainfallMm: round(rainPulse, 5),
+      rainMmHr: raining ? round(rainMmHr, 4) : 0,
       excessMmHr: round((excessMm[i] || 0) / dt, 4),
       cumRainMm: round(Math.min(cumRainMm, cfg.depthMm), 4),
       cumExcessMm: round(cumExcessMm, 4),
+      upstreamDischargeM3s: round(baseflow, 3),
+      lateralInflowM3s: round(Math.max(0, qDirect[i] || 0), 3),
       Q_m3s: round(Q, 3),
       deltaStageM: round(deltaStageM, 4),
       stageM: round(BASELINE_DEPTH_M + deltaStageM, 4),
+      waterSurfaceElevationM: round(BASELINE_DEPTH_M + deltaStageM, 4),
+      waterDepthM: round(h, 4),
       hydraulicDepthM: round(h, 4),
       baselineHydraulicDepthM: round(h0, 4),
       velocityMs: round(V, 3),
@@ -165,6 +183,20 @@ export function buildRainfallResponseSeries(input, opts = {}) {
       volumeExtraM3: volumeExtraM3 != null ? round(volumeExtraM3, 0) : null,
       affectedLengthKm: affectedLengthKm != null ? round(affectedLengthKm, 3) : null,
       qDirect_m3s: round(Math.max(0, qDirect[i] || 0), 3),
+      floodedAreaKm2: null,
+      floodVolumeM3: null,
+      time_hours: round(tHours, 3),
+      rainfall_mm: round(rainPulse, 5),
+      rainfall_intensity_mm_hr: raining ? round(rainMmHr, 4) : 0,
+      upstream_discharge_m3s: round(baseflow, 3),
+      lateral_inflow_m3s: round(Math.max(0, qDirect[i] || 0), 3),
+      river_discharge_m3s: round(Q, 3),
+      water_surface_elevation_m: round(BASELINE_DEPTH_M + deltaStageM, 4),
+      water_depth_m: round(h, 4),
+      flow_velocity_ms: round(V, 3),
+      flooded_area_km2: null,
+      flood_volume_m3: null,
+      affected_length_km: affectedLengthKm != null ? round(affectedLengthKm, 3) : null,
     });
   }
 
@@ -180,7 +212,11 @@ export function buildRainfallResponseSeries(input, opts = {}) {
 
   return {
     meta: {
-      model: "Conventional SCS-CN (Ia=0.2S) + triangular UH → Manning stage (ASSUMED)",
+      model: "Scenario estimate: conventional SCS-CN + triangular unit hydrograph + quasi-steady Manning depth",
+      dataSources: ["FABDEM terrain for scene inundation only", "No verified catchment or hydraulic calibration dataset found"],
+      spatialResolution: "Lumped catchment runoff; scene flood spread uses the existing sampled DTM grid",
+      calibrationStatus: "UNCALIBRATED SCENARIO",
+      provenance: "Modelled scenario; not live or engineering-verified",
       assumptions: {
         catchmentAreaKm2: CATCHMENT_AREA_KM2,
         curveNumber: CURVE_NUMBER,
@@ -201,12 +237,14 @@ export function buildRainfallResponseSeries(input, opts = {}) {
         volumeMethod: geom ? "corridor_width_x_hydraulic_depth_trapezoidal" : "unavailable",
         spatialStage: geom ? "lumped_uniform_on_aoi_reach" : "unavailable",
         note:
-          "If total rainfall P ≤ Ia, SCS excess is zero — no fabricated runoff. Not gauge-calibrated.",
+          "Rainfall is normalized to the requested total. If P ≤ Ia, SCS excess is zero. Parameters are assumed and not gauge-calibrated; stage uses quasi-steady Manning depth, not unsteady hydraulic routing.",
       },
       input: {
         depthMm: cfg.depthMm,
         durationHours: cfg.durationHours,
+        simulationPeriodHours: cfg.simulationPeriodHours,
         intensityMmHr: round(intensityMmHr, 4),
+        distribution: cfg.distribution,
         baseflowM3s: round(baseflow, 3),
         dtHours: dt,
         recessionHours: cfg.recessionHours,
@@ -229,7 +267,7 @@ export function buildRainfallResponseSeries(input, opts = {}) {
         totalHours: round(samples[samples.length - 1]?.tHours ?? 0, 3),
         uhBaseHours: round(uhBaseHours, 3),
         stabilized,
-        stabilizeTimeHours: stabilized ? round(samples[samples.length - 1].tHours, 3) : null,
+        stabilizeTimeHours: stabilized ? round(stabilizeIdx * dt, 3) : null,
         maxHorizonReached,
         scsZeroExcess: peTotal < 1e-6,
       },
@@ -238,6 +276,31 @@ export function buildRainfallResponseSeries(input, opts = {}) {
     peak: peakSample,
     reachGeometry: geom,
   };
+}
+
+function buildRainfallPulses(cfg, dt) {
+  const count = Math.ceil(cfg.durationHours / dt);
+  const weightedIntervals = [];
+  let totalWeight = 0;
+  for (let i = 0; i < count; i++) {
+    const start = i * dt;
+    const intervalHours = Math.min(dt, cfg.durationHours - start);
+    const position = (start + intervalHours / 2) / cfg.durationHours;
+    let profile = 1;
+    if (cfg.distribution === "front-loaded") profile = 2 * (1 - position);
+    else if (cfg.distribution === "back-loaded") profile = 2 * position;
+    else if (cfg.distribution === "center-peaked") profile = 2 * (1 - Math.abs(2 * position - 1));
+    const weight = Math.max(0, profile) * intervalHours;
+    weightedIntervals.push({ index: i, weight });
+    totalWeight += weight;
+  }
+  const pulses = new Array(count).fill(0);
+  if (totalWeight > 0) {
+    for (const { index, weight } of weightedIntervals) {
+      pulses[index] = cfg.depthMm * weight / totalWeight;
+    }
+  }
+  return pulses;
 }
 
 function storageMm(cn) {

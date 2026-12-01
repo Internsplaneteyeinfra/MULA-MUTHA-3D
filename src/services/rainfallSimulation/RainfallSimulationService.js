@@ -9,6 +9,7 @@ import {
   SIM_STATUSES,
   PHASE_STATUSES,
   PLAYBACK_SPEED_PRESETS,
+  RAINFALL_DURATION_PRESETS,
   VERTICAL_DATUM,
   basePlaybackHoursPerSec,
 } from "./schemas.js";
@@ -24,6 +25,7 @@ export {
   SIM_STATUSES,
   PHASE_STATUSES,
   PLAYBACK_SPEED_PRESETS,
+  RAINFALL_DURATION_PRESETS,
   VERTICAL_DATUM,
   normalizeRainfallInput,
   buildRainfallResponseSeries,
@@ -77,6 +79,16 @@ export async function setRainfallPlaybackSpeed(id, multiplier) {
     playbackSpeed: multiplier,
     playback_speed: multiplier,
   });
+}
+
+export async function seekRainfallSimulation(id, tHours) {
+  if (USE_LOCAL) return manager.seekSimulation(id, tHours);
+  return postJson(`${API_BASE}/${encodeURIComponent(id)}/seek`, { tHours });
+}
+
+export async function stepRainfallSimulation(id, direction) {
+  if (USE_LOCAL) return manager.stepSimulation(id, direction);
+  return postJson(`${API_BASE}/${encodeURIComponent(id)}/step`, { direction });
 }
 
 /**

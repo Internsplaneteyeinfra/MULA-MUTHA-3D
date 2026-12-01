@@ -44,6 +44,7 @@ import { createClimateImpactLayer } from "./climateImpactLayer.js";
 import { createHydrologyLayer } from "./hydrologyLayer.js";
 import { createBodCodLayer } from "./bodCodLayer.js";
 import { createPollutionHotspotLayer } from "./pollutionHotspotLayer.js";
+import { createBuildSequence } from "./buildSequence.js";
 import { createAqiRiverLayer } from "./aqiRiverLayer.js";
 import { createHydrologyVizLayer } from "./hydrologyVizLayer.js";
 import { createMainStemLayer } from "./mainStemLayer.js";
@@ -771,6 +772,20 @@ export async function createWorld(canvas, dataset, tooltip, { onCoreReady } = {}
 
   const hydrologyDone = Promise.allSettled([hydrologyProfileReady, digitalTwinReady]);
   const whenReady = Promise.allSettled([urbanDone, fishingDone, hydrologyDone]);
+
+  // "Making of the digital twin" construction sequence over the real scene.
+  const buildSequence = createBuildSequence({
+    scene,
+    cam,
+    dataset,
+    terrainMesh: terrain.mesh,
+    groups: {
+      buildings: () => [urbanGroup],
+      trees: () => [treesGroup, vegTypeGrowGroup, vegApiGroup, riparianLayer].filter(Boolean),
+      bridges: () => [bridges],
+    },
+    api: () => window.__MM_SCENE__,
+  });
 
   // Click a red chainage pin to select it; hover THAT pin for station/meters.
   // Everywhere else, river water-depth hover stays (inspect).
@@ -1598,6 +1613,20 @@ export async function createWorld(canvas, dataset, tooltip, { onCoreReady } = {}
     },
     async ensurePollutionHotspots() {
       return pollutionHotspotLayer.userData?.ensureLoaded?.();
+    },
+    /** Play the ~46 s "making of the digital twin" construction sequence (waits for buildings/trees). */
+    async playBuildSequence(opts) {
+      await Promise.race([urbanDone, new Promise((r) => setTimeout(r, 15000))]);
+      return buildSequence.play(opts);
+    },
+    replayBuildSequence() {
+      buildSequence.replay();
+    },
+    stopBuildSequence() {
+      buildSequence.stop();
+    },
+    isBuildSequencePlaying() {
+      return buildSequence.isPlaying();
     },
     /** Layers → Flood Lines: historical flood outlines 2016–2026 (KML). */
     setFloodLinesVisible(on) {

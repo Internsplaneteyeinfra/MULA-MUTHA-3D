@@ -33,7 +33,7 @@ function newId() {
 function applySpeed(s, multiplier) {
   const mult = Math.max(0.1, Math.min(120, Number(multiplier) || 1));
   s.playbackMultiplier = mult;
-  s.playbackSpeedHoursPerSec = basePlaybackHoursPerSec(s.input.durationHours) * mult;
+  s.playbackSpeedHoursPerSec = basePlaybackHoursPerSec(s.input.simulationPeriodHours) * mult;
 }
 
 /**
@@ -48,6 +48,7 @@ export function startSimulation(input) {
     id,
     status: SIM_STATUSES.RUNNING,
     createdAt: Date.now(),
+    startedAt: Date.now(),
     updatedAt: Date.now(),
     input: cfg,
     meta: series.meta,
@@ -140,6 +141,27 @@ export function resetSimulation(id) {
   return snapshot(s);
 }
 
+/** Seek without changing any precomputed hydrological values. */
+export function seekSimulation(id, tHours) {
+  const s = sessions.get(id);
+  if (!s) throw notFound(id);
+  advance(s);
+  const end = s.samples[s.samples.length - 1]?.tHours ?? 0;
+  s.tHours = Math.max(0, Math.min(end, Number(tHours) || 0));
+  s.status = s.tHours >= end - 1e-6 ? SIM_STATUSES.COMPLETED : SIM_STATUSES.PAUSED;
+  s.lastTickWall = Date.now();
+  s.updatedAt = Date.now();
+  return snapshot(s);
+}
+
+export function stepSimulation(id, direction) {
+  const s = sessions.get(id);
+  if (!s) throw notFound(id);
+  advance(s);
+  const step = Math.max(0.05, Number(s.input.dtHours) || 0.25);
+  return seekSimulation(id, s.tHours + Math.sign(Number(direction) || 0) * step);
+}
+
 /** Advance simulation clock from wall time (frozen while paused). */
 function advance(s) {
   if (s.status !== SIM_STATUSES.RUNNING) return;
@@ -197,16 +219,29 @@ function snapshot(s) {
     status: s.status,
     phase,
   });
+  const timestampSample = (sample) =>
+    sample
+      ? {
+          ...sample,
+          timestamp: new Date(s.startedAt + Number(sample.tHours || 0) * 3600000).toISOString(),
+        }
+      : sample;
+  const currentTimed = timestampSample(current);
+  const peakTimed = timestampSample(s.peak);
+  const seriesTimed = s.samples.map(timestampSample);
+  if (result?.current_sample) result.current_sample = currentTimed;
 
   return {
     simulation_id: s.id,
     status: s.status,
     phase,
     result,
+    simulation_started_at: new Date(s.startedAt).toISOString(),
     vertical_datum: s.verticalDatum,
     input: {
       depth_mm: s.input.depthMm,
       duration_hours: s.input.durationHours,
+      simulation_period_hours: s.input.simulationPeriodHours,
       intensity_mm_hr: s.meta.input.intensityMmHr,
       distribution: s.input.distribution,
       recession_hours: s.input.recessionHours,
@@ -242,11 +277,11 @@ function snapshot(s) {
     playback: {
       multiplier: s.playbackMultiplier,
       hours_per_sec: round(s.playbackSpeedHoursPerSec, 6),
-      base_hours_per_sec: round(basePlaybackHoursPerSec(s.input.durationHours), 6),
+      base_hours_per_sec: round(basePlaybackHoursPerSec(s.input.simulationPeriodHours), 6),
       note: "Playback speed changes wall-clock pacing only — hydrological series unchanged.",
     },
-    current,
-    peak: s.peak,
+    current: currentTimed,
+    peak: peakTimed,
     peak_metrics: {
       delta_stage_m: totals.peakDeltaStageM,
       stage_m: totals.peakStageM,
@@ -255,7 +290,7 @@ function snapshot(s) {
       time_hours: totals.timeToPeakHours,
     },
     meta: s.meta,
-    series: s.samples,
+    series: seriesTimed,
     updated_at: s.updatedAt,
   };
 }

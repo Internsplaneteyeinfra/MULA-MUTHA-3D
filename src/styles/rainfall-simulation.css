@@ -200,6 +200,37 @@
   color: #ffd08a;
   font-variant-numeric: tabular-nums;
 }
+.rainfall-flood-status {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid rgba(100, 160, 180, 0.2);
+  border-radius: 7px;
+  background: rgba(10, 24, 36, 0.48);
+  font: 600 9px/1.2 var(--font-ui, system-ui, sans-serif);
+}
+.rainfall-flood-status span { color: rgba(145, 175, 190, 0.8); text-transform: uppercase; }
+.rainfall-flood-status strong { color: #d8eef5; text-align: right; }
+.rainfall-thresholds {
+  margin-top: 5px;
+  color: rgba(170, 200, 210, 0.82);
+  font: 500 9px/1.3 var(--font-ui, system-ui, sans-serif);
+}
+.rainfall-thresholds summary { cursor: pointer; color: #9ecbff; }
+.rainfall-thresholds > small { display: block; margin: 4px 0; color: rgba(145, 175, 190, 0.72); }
+.rainfall-thresholds__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.rainfall-thresholds__grid label { display: grid; gap: 2px; }
+.rainfall-thresholds__grid input {
+  width: 100%;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid rgba(80, 150, 175, 0.28);
+  border-radius: 5px;
+  background: rgba(12, 28, 40, 0.7);
+  color: #e8f4f8;
+}
 .rainfall-readout:has(.rainfall-readout__card:only-child) {
   grid-template-columns: 1fr;
 }
@@ -311,6 +342,16 @@
   width: 100%;
   accent-color: #3ec8e0;
   height: 4px;
+}
+.rainfall-field select {
+  width: 100%;
+  min-height: 27px;
+  padding: 4px 7px;
+  border: 1px solid rgba(80, 150, 175, 0.3);
+  border-radius: 6px;
+  background: rgba(12, 28, 40, 0.78);
+  color: #d8eef5;
+  font: 600 10px/1.2 var(--font-ui, system-ui, sans-serif);
 }
 
 .rainfall-readout {
@@ -451,6 +492,83 @@
   display: none !important;
 }
 
+.rainfall-timeline {
+  position: fixed;
+  z-index: 28;
+  left: 50%;
+  bottom: 76px;
+  transform: translateX(-50%);
+  width: min(1050px, calc(100vw - 32px));
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border: 1px solid rgba(95, 180, 205, 0.3);
+  border-radius: 10px;
+  background: rgba(6, 14, 24, 0.82);
+  color: #e8f4f8;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
+}
+.rainfall-timeline[hidden] { display: none !important; }
+.rainfall-timeline__main { flex: 1 1 auto; min-width: 0; }
+.rainfall-timeline__labels,
+.rainfall-timeline__legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: rgba(190, 215, 225, 0.86);
+  font: 600 9px/1.2 var(--font-ui, system-ui, sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+.rainfall-timeline__track {
+  position: relative;
+  height: 14px;
+  margin: 3px 4px 1px;
+}
+.rainfall-timeline__track input {
+  position: absolute;
+  z-index: 2;
+  inset: 3px 0 auto;
+  width: 100%;
+  height: 8px;
+  margin: 0;
+  accent-color: #5ee0f5;
+}
+.rainfall-timeline__marker {
+  position: absolute;
+  z-index: 3;
+  top: 2px;
+  width: 2px;
+  height: 11px;
+  pointer-events: none;
+  background: #d8f6ff;
+}
+.rainfall-timeline__marker--rain-end { background: #9ecbff; }
+.rainfall-timeline__marker--peak-q { background: #ffd08a; }
+.rainfall-timeline__marker--peak-stage { background: #ff887f; transform: translateX(2px); }
+.rainfall-timeline__legend {
+  justify-content: flex-start;
+  gap: 14px;
+  font-size: 8px;
+  color: rgba(150, 180, 195, 0.78);
+}
+.rainfall-timeline__step {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(80, 150, 175, 0.3);
+  border-radius: 7px;
+  background: rgba(16, 36, 48, 0.65);
+  color: #cceaf2;
+  font: 700 20px/1 var(--font-ui, system-ui, sans-serif);
+  cursor: pointer;
+}
+.rainfall-timeline__step:hover { color: #7eecf8; border-color: rgba(90, 210, 230, 0.5); }
+
 /* Toolbar button */
 .rainfall-toggle-button.active,
 .rainfall-toggle-button[aria-pressed="true"] {
@@ -465,6 +583,9 @@
 #ui-root.gis-ui.rainfall-sim-open .hud.fishing-panel {
   display: none !important;
 }
+#ui-root.gis-ui.rainfall-sim-open .rainfall-left-dock {
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 148px);
+}
 
 /* River Data + hydrology H/D/W chrome are owned by gis-ui.css flood/rainfall rules */
 
@@ -474,5 +595,17 @@
   }
   .rainfall-chart {
     height: 76px;
+  }
+  .rainfall-timeline {
+    bottom: 72px;
+    left: calc(50% + 120px);
+    width: min(850px, calc(100vw - 360px));
+  }
+}
+
+@media (max-width: 700px) {
+  .rainfall-timeline {
+    left: 50%;
+    width: calc(100vw - 20px);
   }
 }

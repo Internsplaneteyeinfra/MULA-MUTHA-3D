@@ -150,6 +150,8 @@ function rainfallSample() {
     paused,
     status,
     runoffQ: num(cur?.qDirect_m3s) ?? 0,
+    upstreamQ: num(snap?.meta?.input?.baseflowM3s),
+    modelStageM: num(cur?.stageM),
     engineRiseM: num(cur?.deltaStageM) ?? num(snap?.result?.current_stage_rise_m) ?? 0,
     rainMmHr: num(cur?.rainMmHr) ?? num(snap?.result?.rainfall_intensity_mm_hr) ?? 0,
     volumeExtraM3: num(snap?.result?.additional_volume_m3) ?? num(cur?.volumeExtraM3),
@@ -177,13 +179,23 @@ export function flowRiseM(sourceQ, runoffQ, dischargeDelta, engineRiseM) {
 export function composeCoupled(sample = rainfallSample()) {
   const src = readLiveSource();
   const sourceQ = src.qChainage ?? src.qOut ?? src.qUp;
+  const upstreamQ = Number.isFinite(sample.upstreamQ) ? sample.upstreamQ : sourceQ;
   const runoffQ = sample.active ? Math.max(0, sample.runoffQ || 0) : 0;
   const delta = scenario.dischargeDeltaM3s;
   const stageAdjust = scenario.stageAdjustM;
-  const riseFromFlow = flowRiseM(sourceQ, runoffQ, delta, sample.active ? sample.engineRiseM : 0);
+  const upstreamChange = Number.isFinite(sourceQ) && Number.isFinite(upstreamQ) ? upstreamQ - sourceQ : 0;
+  const riseFromFlow = flowRiseM(
+    sourceQ,
+    runoffQ,
+    delta + upstreamChange,
+    sample.active ? sample.engineRiseM : 0,
+  );
   const visualRiseM = riseFromFlow + stageAdjust;
-  const combinedQ = Number.isFinite(sourceQ) ? sourceQ + runoffQ + delta : null;
-  const hydrologyActive = Math.abs(delta) > 1e-6 || Math.abs(stageAdjust) > 1e-6;
+  const combinedQ = Number.isFinite(upstreamQ) ? upstreamQ + runoffQ + delta : null;
+  const hydrologyActive =
+    Math.abs(delta) > 1e-6 ||
+    Math.abs(upstreamChange) > 1e-6 ||
+    Math.abs(stageAdjust) > 1e-6;
   const rainfallActive = !!sample.running;
   let mode = "READY";
   if (sample.paused) mode = "PAUSED";
@@ -207,6 +219,7 @@ export function composeCoupled(sample = rainfallSample()) {
   return {
     source: src,
     sourceQ,
+    upstreamQ,
     runoffQ,
     dischargeDeltaM3s: delta,
     stageAdjustM: stageAdjust,
@@ -215,6 +228,7 @@ export function composeCoupled(sample = rainfallSample()) {
     visualRiseM,
     sourceStageRel: sourceStage,
     simulatedStageRel: simulatedStage,
+    modelStageM: sample.modelStageM,
     depthM: depth,
     volumeM3: sample.volumeM3,
     volumeExtraM3: sample.active && Math.abs(delta) < 1e-6 && Math.abs(stageAdjust) < 1e-6

@@ -1,6 +1,6 @@
 """SCS-CN excess rainfall (ASSUMED CN / C)."""
 
-from .engine import CURVE_NUMBER, RUNOFF_COEFFICIENT, build_rainfall_response_series
+from .engine import CURVE_NUMBER, build_rainfall_response_series
 
 
 def effective_rainfall_mm(depth_mm: float, duration_hours: float = 2.0) -> float:
@@ -10,4 +10,4 @@ def effective_rainfall_mm(depth_mm: float, duration_hours: float = 2.0) -> float
     return float(series["meta"]["totals"]["effectiveRainfallMm"])
 
 
-__all__ = ["effective_rainfall_mm", "CURVE_NUMBER", "RUNOFF_COEFFICIENT"]
+__all__ = ["effective_rainfall_mm", "CURVE_NUMBER"]

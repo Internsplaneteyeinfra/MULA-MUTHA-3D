@@ -24,7 +24,10 @@ let landingReactRoot = null;
 let gisBootPromise = null;
 
 const urlParams = new URLSearchParams(window.location.search);
-let currentMode = urlParams.get("mode") || "cinematic";
+/** ?build=1 → skip the intro film and play the construction sequence over the 3D scene. */
+const buildMode = urlParams.has("build");
+let buildStarted = false;
+let currentMode = urlParams.get("mode") || (buildMode ? "gis" : "cinematic");
 
 function mountLandingPage() {
   if (landingRootEl) {
@@ -70,6 +73,14 @@ function revealGis() {
   gisRevealed = true;
   loading.classList.add("hidden");
   if (uiRoot) uiRoot.style.visibility = "";
+  if (buildMode) {
+    // The construction sequence owns the camera: no "enter 3D" flight competing with it.
+    if (!buildStarted) {
+      buildStarted = true;
+      setTimeout(() => void window.__MM_SCENE__?.playBuildSequence?.({ from: Number(urlParams.get("buildFrom")) || 0 }), 300);
+    }
+    return;
+  }
   setTimeout(() => window.__MM_NAV__?.enter3D?.({ meters: INTRO_3D_CHAINAGE_M, dur: 3.2 }), 700);
 }
 
@@ -314,6 +325,8 @@ if (currentMode === "cinematic") {
     // After the film itself has downloaded (stored video) — never compete with its stream.
     window.addEventListener("rivereye-film-downloaded", prefetchGisData, { once: true });
     if (urlParams.has("live")) setTimeout(prefetchGisData, 1500);
+    // Build only at the held final title card: starting during the film starves the video stream
+    // (~50 MB of scene data) and blocks the main thread, which froze the film.
     window.addEventListener("rivereye-film-near-end", () => void ensureGisBoot(), { once: true });
   }
   window.addEventListener("rivereye-film-error", () => { void switchToGis(); }, { once: true });

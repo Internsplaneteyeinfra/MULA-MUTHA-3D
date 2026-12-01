@@ -7,7 +7,7 @@ from typing import Any
 from .engine import LAG_TIME_HOURS, VERTICAL_DATUM, build_rainfall_response_series, sample_at_time
 
 READY, RUNNING, PAUSED, COMPLETED = "READY", "RUNNING", "PAUSED", "COMPLETED"
-REAL_MINUTES_FOR_STORM_AT_1X = 5.0
+REAL_MINUTES_FOR_SIM_PERIOD_AT_1X = 5.0
 
 _sessions: dict[str, dict[str, Any]] = {}
 
@@ -16,20 +16,25 @@ class NotFound(Exception):
     pass
 
 
-def _base_hours_per_sec(duration_hours: float) -> float:
-    return max(1.0, float(duration_hours)) / (REAL_MINUTES_FOR_STORM_AT_1X * 60.0)
+def _base_hours_per_sec(simulation_period_hours: float) -> float:
+    return max(1.0, float(simulation_period_hours)) / (REAL_MINUTES_FOR_SIM_PERIOD_AT_1X * 60.0)
 
 
 def _apply_speed(s: dict[str, Any], multiplier: float) -> None:
     mult = max(0.1, min(120.0, float(multiplier or 1)))
     s["playbackMultiplier"] = mult
-    s["playbackSpeedHoursPerSec"] = _base_hours_per_sec(s["input"]["durationHours"]) * mult
+    s["playbackSpeedHoursPerSec"] = _base_hours_per_sec(s["input"]["simulationPeriodHours"]) * mult
 
 
 def _derive_phase(s: dict[str, Any], current: dict[str, Any] | None) -> str:
     status = s["status"]
     if status == COMPLETED:
-        return "COMPLETED"
+        totals = s["meta"].get("totals", {})
+        if totals.get("stabilized"):
+            return "STABILIZED"
+        if totals.get("maxHorizonReached"):
+            return "HORIZON REACHED"
+        return "STABILIZED"
     if status == READY:
         return "READY"
     if status == PAUSED:
@@ -56,6 +61,7 @@ def start_simulation(raw: dict[str, Any]) -> dict[str, Any]:
     session = {
         "id": sid,
         "status": RUNNING,
+        "startedAt": time.time(),
         "input": built["input"],
         "meta": built["meta"],
         "samples": built["samples"],
@@ -131,6 +137,24 @@ def reset_simulation(sid: str) -> dict[str, Any]:
     return snapshot(s)
 
 
+def seek_simulation(sid: str, t_hours: float) -> dict[str, Any]:
+    s = _require(sid)
+    _advance(s)
+    end = float(s["samples"][-1]["tHours"])
+    s["tHours"] = max(0.0, min(end, float(t_hours)))
+    s["status"] = COMPLETED if s["tHours"] >= end - 1e-6 else PAUSED
+    s["lastTickWall"] = time.time()
+    s["updatedAt"] = time.time()
+    return snapshot(s)
+
+
+def step_simulation(sid: str, direction: int) -> dict[str, Any]:
+    s = _require(sid)
+    _advance(s)
+    step = max(0.05, float(s["input"].get("dtHours", 0.25)))
+    return seek_simulation(sid, s["tHours"] + (1 if direction > 0 else -1 if direction < 0 else 0) * step)
+
+
 def _require(sid: str) -> dict[str, Any]:
     s = _sessions.get(sid)
     if not s:
@@ -156,16 +180,30 @@ def snapshot(s: dict[str, Any]) -> dict[str, Any]:
     _advance(s)
     current = sample_at_time(s["samples"], s["tHours"])
     phase = _derive_phase(s, current)
+    def timestamp_sample(sample: dict[str, Any]) -> dict[str, Any]:
+        stamped = dict(sample)
+        stamped["timestamp"] = time.strftime(
+            "%Y-%m-%dT%H:%M:%SZ",
+            time.gmtime(s["startedAt"] + float(sample.get("tHours", 0.0)) * 3600.0),
+        )
+        return stamped
+
+    current_timed = timestamp_sample(current)
+    peak_timed = timestamp_sample(s["peak"])
+    series_timed = [timestamp_sample(sample) for sample in s["samples"]]
     return {
         "simulation_id": s["id"],
         "status": s["status"],
         "phase": phase,
+        "simulation_started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(s["startedAt"])),
         "vertical_datum": s["verticalDatum"],
         "input": {
             "depth_mm": s["input"]["depthMm"],
             "duration_hours": s["input"]["durationHours"],
+            "simulation_period_hours": s["input"]["simulationPeriodHours"],
             "intensity_mm_hr": s["meta"]["input"]["intensityMmHr"],
             "distribution": s["input"]["distribution"],
+            "upstream_discharge_m3s": s["meta"]["input"]["baseflowM3s"],
             "recession_hours": s["input"]["recessionHours"],
         },
         "elapsed_hours": round(s["tHours"], 3),
@@ -176,11 +214,11 @@ def snapshot(s: dict[str, Any]) -> dict[str, Any]:
         "playback": {
             "multiplier": s["playbackMultiplier"],
             "hours_per_sec": round(s["playbackSpeedHoursPerSec"], 6),
-            "base_hours_per_sec": round(_base_hours_per_sec(s["input"]["durationHours"]), 6),
+            "base_hours_per_sec": round(_base_hours_per_sec(s["input"]["simulationPeriodHours"]), 6),
         },
-        "current": current,
-        "peak": s["peak"],
+        "current": current_timed,
+        "peak": peak_timed,
         "meta": s["meta"],
-        "series": s["samples"],
+        "series": series_timed,
         "updated_at": s["updatedAt"],
     }
