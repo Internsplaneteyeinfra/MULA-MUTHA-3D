@@ -3,9 +3,6 @@
 // node scratch/_verify_rain_hydraulics.mjs
 import { chromium } from "playwright";
 import { blockHmr } from "./_vite_stub.mjs";
-import fs from "fs";
-const OUT = "scratch/_rain_hyd_shots";
-fs.mkdirSync(OUT, { recursive: true });
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const b = await chromium.launch({ headless: true });
 const p = await b.newPage({ viewport: { width: 1600, height: 900 } });
@@ -87,13 +84,11 @@ for (const h of [3, 12, 13.5, 30]) {
 await click('.rainfall-left-dock [data-chart="discharge"]');
 await seek(13.5);
 await p.waitForTimeout(700);
-await p.screenshot({ path: `${OUT}/s2-13h-discharge.png`, timeout: 120000 });
 // Hover the discharge chart near the middle
 const box = await p.evaluate(() => { const r = document.querySelector('.rainfall-left-dock [data-el="chart"]').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; });
 await p.mouse.move(box[0] + box[2] * 0.45, box[1] + box[3] * 0.5);
 await p.waitForTimeout(400);
 log("HOVER discharge", JSON.stringify(await p.evaluate(() => document.querySelector('.rainfall-left-dock [data-el="chart-tip"]')?.innerText)));
-await p.screenshot({ path: `${OUT}/s2-hover.png`, timeout: 120000 });
 await p.mouse.move(5, 5);
 
 // Resume → time advances; pause holds
@@ -123,7 +118,6 @@ await click('.rainfall-left-dock [data-chart="stage"]');
 await p.waitForTimeout(400);
 const s3 = await readState();
 log("S3 t=24.4h", JSON.stringify({ ...s3, sceneMatchesEngine: Math.abs((s3.sceneRise ?? 0) - (s3.sample?.riseRef ?? 0)) < 0.002 }));
-await p.screenshot({ path: `${OUT}/s3-peak-stage.png`, timeout: 120000 });
 
 // ── Scenario 5: zero rain, high upstream ──
 await click('.rainfall-left-dock [data-act="reset"]');
@@ -146,6 +140,5 @@ log("FIT 1366", JSON.stringify(await p.evaluate(() => {
   const last = Math.max(...[...panel.children].map((c) => c.getBoundingClientRect().bottom));
   return { bottom: Math.round(r.bottom), contentBottom: Math.round(last), clipped: last > r.bottom + 1, vh: innerHeight, plotH: Math.round(document.querySelector(".rainfall-left-dock .rainfall-graph__plot").getBoundingClientRect().height) };
 })));
-await p.screenshot({ path: `${OUT}/s5-1366.png`, timeout: 120000 });
 log("ERRORS", JSON.stringify(errors));
 await b.close();

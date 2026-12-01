@@ -107,15 +107,30 @@ export function buildRainfallResponseSeries(input, opts = {}) {
 
   // Stage–area curve from the DTM (memoised per 2 cm of rise vs the live reference).
   const floodMemo = new Map();
-  const floodAt = (riseVsRef) => {
-    if (!floodStatsAt || !(riseVsRef > 0.02)) return null;
-    const key = Math.round(riseVsRef / 0.02);
+  const curveAt = (key) => {
     if (!floodMemo.has(key)) {
       let st = null;
       try { st = floodStatsAt(key * 0.02); } catch { st = null; }
       floodMemo.set(key, st && Number.isFinite(st.areaM2) ? st : null);
     }
     return floodMemo.get(key);
+  };
+  // Linear interpolation between 2 cm points of the curve (area, volume, max depth).
+  const floodAt = (riseVsRef) => {
+    if (!floodStatsAt || !(riseVsRef > 0)) return null;
+    const x = riseVsRef / 0.02;
+    const k0 = Math.floor(x);
+    const a = curveAt(k0);
+    const b = curveAt(k0 + 1);
+    if (!a || !b) return a || b;
+    const w = x - k0;
+    const lerp = (p, q) => p + (q - p) * w;
+    return {
+      areaM2: lerp(a.areaM2, b.areaM2),
+      areaKm2: lerp(a.areaKm2, b.areaKm2),
+      volumeM3: lerp(a.volumeM3, b.volumeM3),
+      maxDepthM: lerp(a.maxDepthM, b.maxDepthM),
+    };
   };
 
   const samples = [];

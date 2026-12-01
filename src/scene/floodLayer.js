@@ -319,10 +319,26 @@ export function createFloodLayer(dataset) {
   const statWet = new Uint8Array(grid.count);
   const statQueue = new Int32Array(grid.count);
   const statsMemo = new Map();
+  // Cells already below the normal (live) water surface — DTM ground beside the mapped channel
+  // that is wet at normal flow. They are river, not flood: excluded from flooded area / max depth;
+  // only the extra water depth above normal over them counts toward flood volume.
+  let normalWet = null;
+  let normalAreaM2 = 0;
+  let computingNormal = false;
   function floodStatsForRise(riseScene) {
     const rise = Math.max(0, Number(riseScene) || 0);
     const key = Math.round(rise * 1000);
     if (statsMemo.has(key)) return statsMemo.get(key);
+    if (!normalWet && !computingNormal) {
+      computingNormal = true;
+      floodStatsForRise(0.05); // lowest level the sheet draws (≈ 1.6 cm): the normal wet set
+      computingNormal = false;
+      statsMemo.clear();
+      normalWet = statWet.slice();
+      const cellA0 = grid.cellX * grid.cellZ;
+      normalAreaM2 = 0;
+      for (let i = 0; i < grid.count; i++) if (normalWet[i] && grid.spread[i] > 0.5) normalAreaM2 += cellA0;
+    }
     const floodY = SURFACE_Y + key / 1000;
     let area = 0;
     let volume = 0;
@@ -351,8 +367,13 @@ export function createFloodLayer(dataset) {
         }
       }
       const cellA = grid.cellX * grid.cellZ;
+      const extraM = Math.max(0, key - 50) / 1000 / TERRAIN_VERTICAL_EXAG;
       for (let i = 0; i < grid.count; i++) {
         if (!statWet[i] || grid.spread[i] <= 0.5) continue;
+        if (normalWet && normalWet[i]) {
+          volume += extraM * cellA; // deeper river water over normally wet ground
+          continue;
+        }
         area += cellA;
         const depthM = Math.max(0, floodY - grid.groundY[i]) / TERRAIN_VERTICAL_EXAG;
         volume += depthM * cellA;
@@ -370,6 +391,7 @@ export function createFloodLayer(dataset) {
       volumeM3: volume,
       maxDepthM,
       affectedKm: Number.isFinite(chMin) && chMax > chMin ? (chMax - chMin) / 1000 : 0,
+      normallyWetAreaKm2: normalAreaM2 / 1e6,
     };
     statsMemo.set(key, out);
     return out;
