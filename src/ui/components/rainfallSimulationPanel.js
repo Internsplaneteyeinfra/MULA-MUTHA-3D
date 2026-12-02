@@ -1227,7 +1227,10 @@ export function mountRainfallSimulationPanel(root) {
     if (!on) restoreDockedGraph();
     else {
       graphModal.hidden = true;
-      requestAnimationFrame(() => drawChart(state.rainfallSim?.lastSnap || null));
+      // Wait for the no-scroll grid layout to settle, then paint the docked graph at full size.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => drawChart(state.rainfallSim?.lastSnap || null));
+      });
     }
     placeRelativeToFlood();
   }
