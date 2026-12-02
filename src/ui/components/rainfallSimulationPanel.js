@@ -8,6 +8,7 @@ import {
   Map as MapIcon,
   Box,
   Maximize2,
+  Minimize2,
   Download,
   X,
   Play,
@@ -111,6 +112,10 @@ export function mountRainfallSimulationPanel(root) {
       </div>
       <div class="rainfall-panel__actions">
         <div class="rainfall-status" data-status="READY" data-el="status">READY</div>
+        <button type="button" class="rainfall-expand-btn" data-act="expand" aria-label="Expand rainfall simulation" title="Expand rainfall simulation">
+          ${lucideHtml(Maximize2, { size: 13 })}
+          <span data-el="expand-label">Expand</span>
+        </button>
         <button type="button" class="rainfall-icon-btn" data-act="close" aria-label="Close panel" title="Close">
           ${lucideHtml(X, { size: 13 })}
         </button>
@@ -1189,7 +1194,47 @@ export function mountRainfallSimulationPanel(root) {
     raf = 0;
   }
 
+  function restoreDockedGraph() {
+    if (!graphModal.hidden) graphModal.hidden = true;
+    requestAnimationFrame(() => {
+      drawChart(state.rainfallSim?.lastSnap || null);
+    });
+  }
+
+  function syncExpandButton() {
+    const btn = el('[data-act="expand"]');
+    if (!btn) return;
+    const expanded = dock.classList.contains("is-expanded");
+    btn.setAttribute("aria-label", expanded ? "Minimize rainfall simulation" : "Expand rainfall simulation");
+    btn.title = expanded ? "Minimize rainfall simulation" : "Expand rainfall simulation";
+    btn.classList.toggle("is-expanded", expanded);
+    btn.innerHTML = `${lucideHtml(expanded ? Minimize2 : Maximize2, { size: 13 })}<span data-el="expand-label">${expanded ? "Minimize" : "Expand"}</span>`;
+  }
+
+  function setPanelExpanded(expanded) {
+    const on = !!expanded;
+    dock.classList.toggle("is-expanded", on);
+    panel.classList.toggle("is-expanded", on);
+    root.classList.toggle("rainfall-sim-expanded", on);
+    // Clear dock offsets so fullscreen CSS can own the whole rainfall screen.
+    dock.style.top = "";
+    dock.style.left = "";
+    dock.style.right = "";
+    dock.style.bottom = "";
+    dock.style.width = "";
+    dock.classList.remove("is-beside-flood");
+    syncExpandButton();
+    if (!on) restoreDockedGraph();
+    else {
+      graphModal.hidden = true;
+      requestAnimationFrame(() => drawChart(state.rainfallSim?.lastSnap || null));
+    }
+    placeRelativeToFlood();
+  }
+
   async function onStart() {
+    // Keep the hydrograph in its docked panel position when a run starts.
+    restoreDockedGraph();
     stopLoop();
     try {
       const snap = await startRainfallSimulation({
@@ -1438,7 +1483,7 @@ export function mountRainfallSimulationPanel(root) {
   bindChartHover(graphModal.querySelector('[data-el="chart-max"]'));
   graphModal.addEventListener("click", (event) => {
     if (event.target === graphModal || event.target.closest("[data-act='close-graph']")) {
-      graphModal.hidden = true;
+      restoreDockedGraph();
       return;
     }
     const chart = event.target.closest("[data-chart]");
@@ -1492,6 +1537,10 @@ export function mountRainfallSimulationPanel(root) {
       hooks.onClose?.();
       return;
     }
+    if (act === "expand") {
+      setPanelExpanded(!dock.classList.contains("is-expanded"));
+      return;
+    }
     if (act === "maximize") {
       graphModal.hidden = false;
       syncChartTabs();
@@ -1503,7 +1552,7 @@ export function mountRainfallSimulationPanel(root) {
       return;
     }
     if (act === "close-graph") {
-      graphModal.hidden = true;
+      restoreDockedGraph();
       return;
     }
     if (act === "start") void onStart();
@@ -1513,6 +1562,16 @@ export function mountRainfallSimulationPanel(root) {
   });
 
   function placeRelativeToFlood() {
+    if (dock.classList.contains("is-expanded")) {
+      dock.style.top = "";
+      dock.style.left = "";
+      dock.style.right = "";
+      dock.style.bottom = "";
+      dock.style.width = "";
+      dock.classList.remove("is-beside-flood");
+      timeline.style.left = "";
+      return;
+    }
     // Flood open too: sit BESIDE the flood dock at full height (stacking below it left no room —
     // the flood dock is a full-height column), and start the timeline after the panel.
     const flood = document.getElementById("flood-left-dock");
@@ -1583,6 +1642,7 @@ export function mountRainfallSimulationPanel(root) {
   }
 
   function hide() {
+    setPanelExpanded(false);
     dock.hidden = true;
     timeline.hidden = true;
     graphModal.hidden = true;

@@ -1023,3 +1023,132 @@
 .rainfall-chart-legend [data-el="graph-series3"]::before { content: ""; display: inline-block; width: 12px; height: 2px; margin: 0 4px 2px 0; vertical-align: middle; background: var(--c, #ccc); }
 .rainfall-chart-legend [data-el="graph-series3"][hidden] { display: none; }
 .rainfall-timeline__labels [data-el="sim-hour"] { white-space: nowrap; }
+
+.rainfall-expand-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(120, 230, 255, 0.45);
+  background: rgba(30, 120, 160, 0.35);
+  color: #e9fbff;
+  font: 700 10.5px/1 Inter, var(--font-ui, system-ui, sans-serif);
+  letter-spacing: 0.03em;
+  cursor: pointer;
+}
+.rainfall-expand-btn:hover {
+  border-color: rgba(140, 240, 255, 0.75);
+  background: rgba(40, 150, 190, 0.48);
+}
+.rainfall-expand-btn.is-expanded {
+  border-color: rgba(255, 200, 120, 0.55);
+  background: rgba(120, 80, 20, 0.35);
+}
+
+/* Fullscreen rainfall simulation screen — must beat #ui-root.gis-ui.rainfall-sim-open dock rules */
+#ui-root.gis-ui.rainfall-sim-open .rainfall-left-dock.is-expanded,
+.rainfall-left-dock.is-expanded {
+  position: fixed !important;
+  top: max(10px, env(safe-area-inset-top)) !important;
+  right: max(12px, env(safe-area-inset-right)) !important;
+  bottom: max(12px, env(safe-area-inset-bottom)) !important;
+  left: max(12px, env(safe-area-inset-left)) !important;
+  z-index: 70 !important;
+  width: auto !important;
+  max-width: none !important;
+  pointer-events: none;
+  overflow: visible;
+}
+.rainfall-left-dock.is-expanded > * { pointer-events: auto; }
+#ui-root.gis-ui.rainfall-sim-open .rainfall-left-dock.is-expanded .rainfall-panel,
+.rainfall-left-dock.is-expanded .rainfall-panel {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  gap: 12px;
+  padding: 16px 18px 14px;
+  border-radius: 18px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.03) 20%),
+    linear-gradient(165deg, rgba(14, 78, 118, 0.92), rgba(4, 24, 46, 0.96));
+  box-shadow: 0 28px 70px rgba(0, 10, 24, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+.rainfall-left-dock.is-expanded .rainfall-panel__titles strong { font-size: 18px; }
+.rainfall-left-dock.is-expanded .rainfall-panel__titles small { display: block !important; font-size: 12px; }
+.rainfall-left-dock.is-expanded .rain-card { padding: 12px 14px; }
+.rainfall-left-dock.is-expanded .rain-card h3 { display: block !important; margin-bottom: 10px; font-size: 14px; }
+.rainfall-left-dock.is-expanded .rain-inputs,
+.rainfall-left-dock.is-expanded .rain-results,
+.rainfall-left-dock.is-expanded .rain-flood,
+.rainfall-left-dock.is-expanded .rainfall-dock-controls {
+  flex: 0 0 auto;
+}
+.rainfall-left-dock.is-expanded .rain-readouts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.rainfall-left-dock.is-expanded .rain-readouts span {
+  padding: 10px 12px;
+  font-size: 12px;
+}
+.rainfall-left-dock.is-expanded .rain-readouts b,
+.rainfall-left-dock.is-expanded .rain-readouts strong { font-size: 16px; }
+.rainfall-left-dock.is-expanded .rain-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.rainfall-left-dock.is-expanded .rain-kpi { padding: 12px 14px; }
+.rainfall-left-dock.is-expanded .rain-kpi__txt span { font-size: 12px; }
+.rainfall-left-dock.is-expanded .rain-kpi__txt strong { font-size: 22px; white-space: normal; }
+.rainfall-left-dock.is-expanded .rain-flood__row {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.rainfall-left-dock.is-expanded .rain-flood__row .rainfall-metric { padding: 10px 12px; font-size: 12px; }
+.rainfall-left-dock.is-expanded .rain-flood__row strong { font-size: 16px; }
+.rainfall-left-dock.is-expanded .rainfall-graph {
+  flex: 1 1 auto !important;
+  min-height: min(46vh, 460px) !important;
+  display: flex;
+  flex-direction: column;
+}
+.rainfall-left-dock.is-expanded .rainfall-graph__plot {
+  flex: 1 1 auto;
+  min-height: min(38vh, 380px) !important;
+}
+.rainfall-left-dock.is-expanded .rainfall-chart-tabs button {
+  padding: 7px 14px;
+  font-size: 13px;
+}
+.rainfall-left-dock.is-expanded .rainfall-graph__sub {
+  font-size: 13px;
+  gap: 16px;
+  white-space: normal;
+}
+.rainfall-left-dock.is-expanded .rainfall-graph__sub strong { font-size: 14px; }
+.rainfall-left-dock.is-expanded .rainfall-chart-legend { font-size: 12px; gap: 16px; }
+.rainfall-left-dock.is-expanded .rainfall-controls--bar .rainfall-btn {
+  height: 36px;
+  font-size: 13px;
+}
+.rainfall-left-dock.is-expanded .rainfall-speed__btn { padding: 5px 12px; font-size: 12px; }
+.rainfall-left-dock.is-expanded .rainfall-progress { font-size: 12px; }
+#ui-root.gis-ui.rainfall-sim-expanded .rainfall-timeline {
+  z-index: 71 !important;
+  left: max(18px, env(safe-area-inset-left)) !important;
+  right: max(18px, env(safe-area-inset-right)) !important;
+  bottom: max(16px, env(safe-area-inset-bottom)) !important;
+  width: auto !important;
+}
+@media (max-width: 1100px) {
+  .rainfall-left-dock.is-expanded .rain-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rainfall-left-dock.is-expanded .rain-readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
