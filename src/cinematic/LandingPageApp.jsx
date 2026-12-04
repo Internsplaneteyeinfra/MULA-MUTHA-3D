@@ -35,6 +35,122 @@ const TITLE_CARD_T = 24.85;
 const NEAR_END_T = 24.5;
 const INDIA_RIVERS = ["Ganga", "Yamuna", "Brahmaputra", "Godavari", "Narmada", "Krishna", "Mula–Mutha"];
 
+/** Map live boot stage → cinematic vignette (bridges / buildings / vegetation story). */
+function storyFromStages(stages = [], buildMsg = "") {
+  const active = [...stages].reverse().find((s) => s.status === "active")
+    || [...stages].reverse().find((s) => s.status === "done");
+  const id = active?.id || "";
+  const pct = Number(active?.pct) || 0;
+  const msg = String(buildMsg || "");
+  if (id === "bridges" || /bridge/i.test(msg)) {
+    return { kind: "bridges", title: "Bridges rising", line: "Piers and decks assembling over the river" };
+  }
+  if (id === "urban" || /building|urban|tree|road/i.test(msg)) {
+    if (pct < 35) return { kind: "buildings", title: "City blocks rising", line: "Foundations locking into the floodplain" };
+    if (pct < 50) return { kind: "seed", title: "Seed finds ground", line: "A living corridor begins with one seed" };
+    if (pct < 68) return { kind: "rain", title: "Monsoon wakes the bank", line: "Rain feeds the soil along Mula–Mutha" };
+    return { kind: "grow", title: "Canopy taking root", line: "Trees and plants growing into the scene" };
+  }
+  if (id === "terrain" || /terrain|dtm|fabdem/i.test(msg)) {
+    return { kind: "terrain", title: "Terrain shaping", line: "FABDEM relief lifting under the corridor" };
+  }
+  if (id === "river" || id === "depth" || /corridor|water-depth|chainage/i.test(msg)) {
+    return { kind: "water", title: "River awakening", line: "Depth and chainage locking to the channel" };
+  }
+  if (id === "hydro" || id === "weather" || id === "bodcod") {
+    return { kind: "live", title: "Live intelligence", line: active?.label || "Hydrology and water quality linking in" };
+  }
+  return { kind: "scene", title: "Digital twin assembling", line: msg || "Geographic scene coming into focus" };
+}
+
+function BootStoryVignette({ story }) {
+  const kind = story?.kind || "scene";
+  return (
+    <div className={`film-story film-story--${kind}`} aria-hidden="true">
+      <div className="film-story__glow" />
+      <div className="film-story__stage">
+        {kind === "bridges" && (
+          <div className="story-bridge">
+            <span className="story-bridge__water" />
+            <span className="story-bridge__pier story-bridge__pier--l" />
+            <span className="story-bridge__pier story-bridge__pier--r" />
+            <span className="story-bridge__deck" />
+            <span className="story-bridge__arch story-bridge__arch--1" />
+            <span className="story-bridge__arch story-bridge__arch--2" />
+            <span className="story-bridge__arch story-bridge__arch--3" />
+            <span className="story-bridge__crane" />
+          </div>
+        )}
+        {kind === "buildings" && (
+          <div className="story-city">
+            <span className="story-city__sky" />
+            <span className="story-city__ground" />
+            <span className="story-city__road" />
+            {/* Wave A — mid-rises & houses popping in fast */}
+            <span className="story-house story-house--flat story-house--a1" />
+            <span className="story-house story-house--mid story-house--a2" />
+            <span className="story-house story-house--villa story-house--a3" />
+            <span className="story-house story-house--mid story-house--a4" />
+            <span className="story-house story-house--flat story-house--a5" />
+            {/* Wave B — new places after first street fills */}
+            <span className="story-house story-house--villa story-house--b1" />
+            <span className="story-house story-house--mid story-house--b2" />
+            <span className="story-house story-house--flat story-house--b3" />
+            <span className="story-house story-house--mid story-house--b4" />
+            <span className="story-house story-house--villa story-house--b5" />
+            <span className="story-city__dust" />
+          </div>
+        )}
+        {(kind === "seed" || kind === "rain" || kind === "grow") && (
+          <div className={`story-life story-life--${kind}`}>
+            <span className="story-life__ground" />
+            <span className="story-life__seed" />
+            <span className="story-life__rain">
+              {Array.from({ length: 14 }, (_, i) => <i key={i} style={{ "--i": i }} />)}
+            </span>
+            <span className="story-life__stem" />
+            <span className="story-life__leaf story-life__leaf--l" />
+            <span className="story-life__leaf story-life__leaf--r" />
+            <span className="story-life__canopy" />
+          </div>
+        )}
+        {kind === "terrain" && (
+          <div className="story-terrain">
+            <span className="story-terrain__layer story-terrain__layer--far" />
+            <span className="story-terrain__layer story-terrain__layer--mid" />
+            <span className="story-terrain__layer story-terrain__layer--near" />
+          </div>
+        )}
+        {kind === "water" && (
+          <div className="story-water">
+            <span className="story-water__band" />
+            <span className="story-water__glint" />
+            <span className="story-water__ripple" />
+          </div>
+        )}
+        {kind === "live" && (
+          <div className="story-live">
+            <span className="story-live__ring" />
+            <span className="story-live__pulse" />
+            <span className="story-live__wave" />
+          </div>
+        )}
+        {kind === "scene" && (
+          <div className="story-scene">
+            <span className="story-scene__grid" />
+            <span className="story-scene__orbit" />
+            <span className="story-scene__core" />
+          </div>
+        )}
+      </div>
+      <div className="film-story__caption">
+        <strong>{story?.title}</strong>
+        <span>{story?.line}</span>
+      </div>
+    </div>
+  );
+}
+
 function pickInitialMode() {
   const q = new URLSearchParams(window.location.search);
   if (q.has("capture") || q.has("live") || q.has("t")) return "live";
@@ -208,47 +324,59 @@ function VideoFilm({ onUnavailable }) {
           </button>
         )}
       </div>
-      {ended && (
-        <div className="film-build-status" role="status" aria-live="polite">
-          <div className="film-build-heading">
-            <span className="film-build-pulse" aria-hidden="true" />
-            <div className="film-build-copy">
-              <span className="film-build-kicker">Preparing your 3D river scene</span>
-              <span className="film-build-message">{build?.msg || "Opening the river digital twin…"}</span>
+      {ended && (() => {
+        const story = storyFromStages(stages, build?.msg);
+        const pct = Math.max(4, Math.round(build?.pct ?? 4));
+        return (
+          <div className={`film-hold-overlay is-${story.kind}`} role="status" aria-live="polite">
+            <div className="film-hold-atmosphere" aria-hidden="true">
+              <span className="film-hold-beam" />
+              <span className="film-hold-scan" />
+              <span className="film-hold-spark film-hold-spark--a" />
+              <span className="film-hold-spark film-hold-spark--b" />
+              <span className="film-hold-spark film-hold-spark--c" />
             </div>
-            <span className="film-build-percent">{Math.round(build?.pct ?? 4)}%</span>
-          </div>
-          {stages.length > 0 ? (
-            <ul className="film-build-stages" aria-label="Loading steps">
-              {stages.map((s) => (
-                <li key={s.id} className={`film-stage film-stage--${s.status}`}>
-                  <span className="film-stage-label">
-                    {s.status === "done" ? <b aria-hidden="true">✓</b> : <i aria-hidden="true" />}
-                    {s.label}
-                  </span>
-                  <span className="film-stage-pct">{s.pct}%</span>
-                  <span className="film-stage-bar" aria-hidden="true"><i style={{ width: `${s.pct}%` }} /></span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="film-river-marquee" aria-hidden="true">
-              {["left", "right"].map((direction) => (
-                <div key={direction} className={`film-river-track film-river-track--${direction}`}>
-                  {[...INDIA_RIVERS, ...INDIA_RIVERS].map((name, index) => (
-                    <span className="film-river-name" key={`${direction}-${index}`}>
-                      {name}<i aria-hidden="true">◆</i>
-                    </span>
-                  ))}
-                </div>
-              ))}
+            <BootStoryVignette story={story} />
+            <div className="film-build-status">
+              <div className="film-hold-ring" aria-hidden="true">
+                <svg viewBox="0 0 96 96">
+                  <circle className="film-hold-ring__track" cx="48" cy="48" r="40" />
+                  <circle
+                    className="film-hold-ring__value"
+                    cx="48"
+                    cy="48"
+                    r="40"
+                    style={{ strokeDashoffset: `${251.2 * (1 - Math.max(0.04, Math.min(1, pct / 100)))}` }}
+                  />
+                </svg>
+                <strong>{pct}%</strong>
+              </div>
+              <div className="film-build-copy">
+                <span className="film-build-kicker">Opening the digital twin</span>
+                <span className="film-build-message">{story.title}</span>
+                <span className="film-hold-live">
+                  <i aria-hidden="true" />
+                  {story.line}
+                </span>
+              </div>
+              <div className="film-river-marquee" aria-hidden="true">
+                {["left", "right"].map((direction) => (
+                  <div key={direction} className={`film-river-track film-river-track--${direction}`}>
+                    {[...INDIA_RIVERS, ...INDIA_RIVERS].map((name, index) => (
+                      <span className="film-river-name" key={`${direction}-${index}`}>
+                        {name}<i aria-hidden="true">◆</i>
+                      </span>
+                    ))}
+                  </div>
+                ))}
+              </div>
+              <div className="film-build-progress" aria-hidden="true">
+                <i style={{ width: `${pct}%` }} />
+              </div>
             </div>
-          )}
-          <div className="film-build-progress" aria-hidden="true">
-            <i style={{ width: `${Math.max(4, Math.round(build?.pct ?? 4))}%` }} />
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

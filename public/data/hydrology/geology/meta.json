@@ -1,52 +1,26 @@
 {
   "id": "geology",
-  "name": "Lithology",
+  "name": "Spectral Lithology / Surface Material",
   "type": "groundOverlay",
-  "source": "src/jalnetra kml/lithology.kml",
+  "source": "lITHOLOGY_MULAMUTHA.kmz",
   "bounds": {
-    "north": 18.54772933,
-    "south": 18.52031458,
-    "east": 73.9939142,
-    "west": 73.85449071
+    "north": 18.56235850242967,
+    "south": 18.509121676972974,
+    "east": 73.99637575213919,
+    "west": 73.8497860331936
   },
   "overlay": "/data/hydrology/geology/overlay.png",
+  "legend": "/data/hydrology/geology/legend.png",
   "legendClasses": [
-    {
-      "color": "#5D4037",
-      "label": "0 = Silt"
-    },
-    {
-      "color": "#8B0000",
-      "label": "1 = Basaltic / Fresh Basalt Spectral Zone"
-    },
-    {
-      "color": "#FFD700",
-      "label": "2 = Weathered Basalt"
-    },
-    {
-      "color": "#FF0000",
-      "label": "3 = Lateritic / Ferruginous Zone"
-    },
-    {
-      "color": "#9370DB",
-      "label": "4 = Clay-Rich / Altered Zone"
-    },
-    {
-      "color": "#F4A460",
-      "label": "5 = Alluvial / Sandy-Clayey Sediment"
-    },
-    {
-      "color": "#00A6A6",
-      "label": "6 = Estuarine / Tidal Sediment"
-    },
-    {
-      "color": "#808080",
-      "label": "7 = Mixed Weathered Geological Material"
-    },
-    {
-      "color": "#FFFFFF",
-      "label": "8 = Exposed / Bright Mineral Surface"
-    }
+    { "color": "#01FFFF", "label": "0 = Water" },
+    { "color": "#880001", "label": "2 = Basaltic / Mafic Spectral Response" },
+    { "color": "#FF8C01", "label": "3 = Weathered Rock Spectral Response" },
+    { "color": "#FFD700", "label": "4 = Alluvial / Sedimentary Spectral Response" },
+    { "color": "#FF0001", "label": "5 = Ferruginous / Iron-rich Spectral Response" },
+    { "color": "#9370DB", "label": "6 = Clay-rich Spectral Response" },
+    { "color": "#708090", "label": "7 = Silica-rich Spectral Response" },
+    { "color": "#92400E", "label": "8 = Mixed Rock-Soil Spectral Response" },
+    { "color": "#0166CC", "label": "River channel cartographic annotation (blue)" }
   ],
-  "updated": "2026-11-11"
+  "updated": "2026-12-04"
 }

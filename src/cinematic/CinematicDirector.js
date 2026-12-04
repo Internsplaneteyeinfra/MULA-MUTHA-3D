@@ -302,8 +302,8 @@ export function createCinematicDirector({ container, underwaterCanvas, cutOverla
   const requestLithology = () => lithologyProviderReady ||= (async () => {
     const sourceUrl = "/data/hydrology/geology/overlay.png";
     try {
-      // Keep the existing classified raster and exact bounds, but make a nearest-neighbour half-size GPU texture.
-      // Its original 8192×2975 file remains untouched; the 4096px render proxy avoids a large first-use upload.
+      // Keep the KMZ-derived classified raster and exact bounds, but make a nearest-neighbour GPU texture proxy.
+      // The 6223×2260 source remains unchanged; the 4096px render proxy avoids a large first-use upload.
       const proxy = await new Promise((resolve, reject) => {
         const worker = new Worker(new URL("./lithologyProxy.worker.js", import.meta.url), { type: "module" });
         lithologyWorker = worker;

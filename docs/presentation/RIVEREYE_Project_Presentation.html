@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>RIVER.EYE — Project Presentation</title>
+  <style>
+    @page { size: 338.67mm 190.5mm; margin: 0; }
+    :root {
+      --ink: #f4fbff;
+      --muted: rgba(210, 235, 245, 0.78);
+      --cyan: #5ee0f5;
+      --gold: #f0c14a;
+      --panel: rgba(8, 34, 56, 0.72);
+      --line: rgba(160, 230, 255, 0.28);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: #041018; color: var(--ink); font-family: "Segoe UI", Calibri, Arial, sans-serif; }
+    .slide {
+      width: 338.67mm;
+      height: 190.5mm;
+      page-break-after: always;
+      position: relative;
+      overflow: hidden;
+      padding: 14mm 16mm 12mm;
+      background:
+        radial-gradient(ellipse at 12% 18%, rgba(40, 150, 190, 0.28), transparent 42%),
+        radial-gradient(ellipse at 88% 80%, rgba(20, 90, 120, 0.35), transparent 48%),
+        linear-gradient(145deg, #061824 0%, #0a2f44 48%, #071a28 100%);
+    }
+    .slide:last-child { page-break-after: auto; }
+    .kicker {
+      font-size: 10pt;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      font-weight: 700;
+      margin: 0 0 4mm;
+    }
+    .topic {
+      margin: 0;
+      font-size: 28pt;
+      line-height: 1.1;
+      letter-spacing: 0.01em;
+      font-weight: 800;
+      max-width: 210mm;
+    }
+    .summary {
+      margin: 4mm 0 0;
+      font-size: 13pt;
+      color: var(--muted);
+      max-width: 210mm;
+      line-height: 1.35;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 10mm;
+      margin-top: 8mm;
+      height: 118mm;
+      align-items: stretch;
+    }
+    .visual {
+      position: relative;
+      border-radius: 6mm;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+      background: #0a2030;
+    }
+    .visual img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .parts {
+      display: flex;
+      flex-direction: column;
+      gap: 3.5mm;
+      justify-content: center;
+    }
+    .part {
+      display: grid;
+      grid-template-columns: 8mm 1fr;
+      gap: 3mm;
+      align-items: start;
+      padding: 3.5mm 4mm;
+      border-radius: 3.5mm;
+      border: 1px solid var(--line);
+      background: linear-gradient(120deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02)), var(--panel);
+      backdrop-filter: blur(8px);
+    }
+    .part i {
+      width: 8mm;
+      height: 8mm;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-style: normal;
+      font-weight: 800;
+      font-size: 9pt;
+      color: #062030;
+      background: linear-gradient(135deg, var(--cyan), #9ef7e0);
+    }
+    .part strong {
+      display: block;
+      font-size: 11.5pt;
+      margin-bottom: 1mm;
+    }
+    .part span {
+      display: block;
+      font-size: 9.5pt;
+      color: var(--muted);
+      line-height: 1.3;
+    }
+    .cover {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 10mm;
+      align-items: center;
+      height: 100%;
+      padding: 0;
+    }
+    .cover .brand {
+      font-size: 42pt;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      margin: 3mm 0;
+    }
+    .cover .brand em {
+      font-style: normal;
+      color: var(--cyan);
+    }
+    .cover .tag {
+      font-size: 14pt;
+      color: var(--muted);
+      max-width: 150mm;
+      line-height: 1.4;
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2.5mm;
+      margin-top: 8mm;
+    }
+    .chips b {
+      font-size: 9pt;
+      font-weight: 700;
+      padding: 2mm 3.5mm;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(8, 40, 60, 0.55);
+      color: #dff7ff;
+    }
+    .footer {
+      position: absolute;
+      left: 16mm;
+      right: 16mm;
+      bottom: 7mm;
+      display: flex;
+      justify-content: space-between;
+      font-size: 8.5pt;
+      color: rgba(180, 215, 230, 0.55);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .closing .big {
+      font-size: 30pt;
+      font-weight: 850;
+      margin: 0 0 5mm;
+      max-width: 200mm;
+    }
+    .matrix {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4mm;
+      margin-top: 8mm;
+    }
+    .matrix .cell {
+      padding: 5mm;
+      border-radius: 4mm;
+      border: 1px solid var(--line);
+      background: rgba(8, 34, 56, 0.55);
+      min-height: 28mm;
+    }
+    .matrix .cell strong { display: block; font-size: 13pt; margin-bottom: 2mm; color: var(--cyan); }
+    .matrix .cell span { font-size: 10pt; color: var(--muted); line-height: 1.35; }
+  </style>
+</head>
+<body>
+
+  <!-- 1 Cover -->
+  <section class="slide">
+    <div class="cover">
+      <div>
+        <div class="kicker">PLANET.EYE AI</div>
+        <div class="brand">RIVER.<em>EYE</em></div>
+        <p class="tag">Mula–Mutha River 3D Digital Twin — live hydrology, flood intelligence, rainfall response, silt analysis, and environmental awareness in one immersive corridor.</p>
+        <div class="chips">
+          <b>3D Twin</b><b>Live Stage &amp; Discharge</b><b>Flood</b><b>Rainfall</b>
+          <b>Silt</b><b>Water Quality</b><b>Hotspots</b><b>Land &amp; Geology</b>
+        </div>
+      </div>
+      <div class="visual"><img src="images/rivereye-hero.jpg" alt="RIVER.EYE hero" /></div>
+    </div>
+    <div class="footer"><span>RIVER.EYE Project Presentation</span><span>01</span></div>
+  </section>
+
+  <!-- 2 What it provides -->
+  <section class="slide">
+    <div class="kicker">Project Promise</div>
+    <h1 class="topic">What RIVER.EYE Provides</h1>
+    <p class="summary">One connected river workspace to see the corridor, understand flow and quality, and explore flood and rainfall responses visually.</p>
+    <div class="matrix">
+      <div class="cell"><strong>See the River</strong><span>Immersive 3D corridor with bridges, banks, depth, and chainage navigation.</span></div>
+      <div class="cell"><strong>Understand the Flow</strong><span>Live water stage, discharge, weather, and hydrograph charts along the reach.</span></div>
+      <div class="cell"><strong>Read Flood &amp; Rain</strong><span>Flood playback and rainfall–runoff–water-level scenario response in sync.</span></div>
+      <div class="cell"><strong>Act on Insights</strong><span>Hotspots, silt patches, water-quality themes, and land/geology context for decisions.</span></div>
+    </div>
+    <div class="footer"><span>RIVER.EYE Project Presentation</span><span>02</span></div>
+  </section>
+
+  <!-- 3 3D Twin -->
+  <section class="slide">
+    <div class="kicker">Core Experience</div>
+    <h1 class="topic">3D River Digital Twin</h1>
+    <p class="summary">A living corridor model of Mula–Mutha where place, water, and city context stay spatially connected.</p>
+    <div class="layout">
+      <div class="visual"><img src="images/rivereye-live-twin.jpg" alt="3D twin" /></div>
+      <div class="parts">
+        <div class="part"><i>01</i><div><strong>Corridor Scene</strong><span>Terrain, channel, bridges, and urban banks in one continuous view.</span></div></div>
+        <div class="part"><i>02</i><div><strong>Chainage Navigation</strong><span>Move station-by-station from Sangam toward Manjari with landmark jumps.</span></div></div>
+        <div class="part"><i>03</i><div><strong>Camera Modes</strong><span>Overview, 2D, 3D, explore journey, and focused bridge views.</span></div></div>
+        <div class="part"><i>04</i><div><strong>Always-On Telemetry</strong><span>Water stage, river bed, discharge, and weather stay visible while you explore.</span></div></div>
+      </div>
+    </div>
+    <div class="footer"><span>RIVER.EYE Project Presentation</span><span>03</span></div>
+  </section>
+
+  <!-- 4 Live hydrology -->
+  <section class="slide">
+    <div class="kicker">Hydrology Intelligence</div>
+    <h1 class="topic">Live River Monitoring</h1>
+    <p class="summary">Track how the river is behaving now — stage, discharge, and charts tied to the selected chainage.</p>
+    <div class="layout">
+      <div class="visual"><img src="images/rivereye-live-twin.jpg" alt="Live monitoring" /></div>
+      <div class="parts">
+        <div class="part"><i>01</i><div><strong>Water Stage &amp; Bed</strong><span>Current level context at the active river location.</span></div></div>
+        <div class="part"><i>02</i><div><strong>Live Discharge</strong><span>Flow readout for the reach, updating with navigation.</span></div></div>
+        <div class="part"><i>03</i><div><strong>Digital Twin Charts</strong><span>Discharge profile, river stage profile, and hydrograph views.</span></div></div>
+        <div class="part"><i>04</i><div><strong>Live / Historic Modes</strong><span>Switch between current and time-stepped historic exploration.</span></div></div>
+      </div>
+    </div>
+    <div class="footer"><span>RIVER.EYE Project Presentation</span><span>04</span></div>
+  </section>
+
+  <!-- 5 Rainfall -->
+  <section class="slide">
+    <div class="kicker">Scenario Response</div>
+    <h1 class="topic">Rainfall Simulation</h1>
+    <p class="summary">Set rainfall and upstream flow, then watch runoff, discharge, water level, and flooded area evolve together.</p>
+    <div class="layout">
+      <div class="visual"><img src="images/rivereye-rainfall-flood.jpg" alt="Rainfall simulation" /></div>
+      <div class="parts">
+        <div class="part"><i>01</i><div><strong>Scenario Inputs</strong><span>Total rainfall, duration, and upstream discharge controls.</span></div></div>
+        <div class="part"><i>02</i><div><strong>Connected Graphs</strong><span>Water Level, Discharge, Rainfall, and Flooded Area on one clock.</span></div></div>
+        <div class="part"><i>03</i><div><strong>3D Water Response</strong><span>River surface rises and recedes with the simulated hydraulic state.</span></div></div>
+        <div class="part"><i>04</i><div><strong>Playback Tools</strong><span>Start, pause, resume, reset, speeds, expand view, and timeline scrub.</span></div></div>
+      </div>
+    </div>
+    <div class="footer"><span>RIVER.EYE Project Presentation</span><span>05</span></div>
+  </section>
+
+  <!-- 6 Flood -->
+  <section class="slide">
+    <div class="kicker">Flood Intelligence</div>
+    <h1 class="topic">Flood Visualization &amp; Playback</h1>
+    <p class="summary">Review flood extents, depths, dates, and comparisons as a clear river-side flood story.</p>
+    <div class="layout">
+      <div class="visual"><img src="images/rivereye-rainfall-flood.jpg" alt="Flood visualization" /></div>
+      <div class="parts">
+        <div class="part"><i>01</i><div><strong>Flood Dock</strong><span>Date, flooded area, max depth, and status in one panel.</span></div></div>
+        <div class="part"><i>02</i><div><strong>Playback &amp; Compare</strong><span>Step through flood dates and compare two events side by side.</span></div></div>
+        <div class="part"><i>03</i><div><strong>Flood Patches</strong><span>Locate connected inundation zones along chainage.</span></div></div>
+        <div class="part"><i>04</i><div><strong>Layer Controls</strong><span>Toggle flood extents and historical flood outlines when needed.</span></div></div>
+      </div>
+    </div>
+    <div class="footer"><span>RIVER.EYE Project Presentation</span><span>06</span></div>
+  </section>
+
+  <!-- 7 Silt -->
+  <section class="slide">
+    <div class="kicker">Sediment Analysis</div>
+    <h1 class="topic">Silt Area Analysis</h1>
+    <p class="summary">Draw a four-point area and study silt class and volume patterns over months and years.</p>
+    <div class="layout">
+      <div class="visual"><img src="images/rivereye-silt.jpg" alt="Silt analysis" /></div>
+      <div class="parts">
+        <div class="part"><i>01</i><div><strong>Four-Point AOI</strong><span>Select the exact river patch to analyze in 3D.</span></div></div>
+        <div class="part"><i>02</i><div><strong>Classification Charts</strong><span>Spatial and monthly silt classes from Low to Very High.</span></div></div>
+        <div class="part"><i>03</i><div><strong>Volume Trends</strong><span>Monthly silt volume playback with speed controls.</span></div></div>
+        <div class="part"><i>04</i><div><strong>Surface / Cutaway</strong><span>Inspect the selected area with focused camera framing.</span></div></div>
+      </div>
+    </div>
+    <div class="footer"><span>RIVER.EYE Project Presentation</span><span>07</span></div>
+  </section>
+
+  <!-- 8 WQ -->
+  <section class="slide">
+    <div class="kicker">Water Health</div>
+    <h1 class="topic">Water Quality &amp; Pollution Hotspots</h1>
+    <p class="summary">See where water stress concentrates and how BOD, COD, and related indicators narrate river health.</p>
+    <div class="layout">
+      <div class="visual"><img src="images/rivereye-water-quality.jpg" alt="Water quality" /></div>
+      <div class="parts">
+        <div class="part"><i>01</i><div><strong>Hotspot Ranking</strong><span>Step through ranked sites with BOD/COD focus cards.</span></div></div>
+        <div class="part"><i>02</i><div><strong>Quality Themes</strong><span>Salinity, turbidity, chlorophyll, and coliform exploration.</span></div></div>
+        <div class="part"><i>03</i><div><strong>Pollution Layers</strong><span>Garbage, eutrophication, nitrogen, foaming, and BOD–COD views.</span></div></div>
+        <div class="part"><i>04</i><div><strong>Joining Streams</strong><span>Understand side inflows that change main-stem quality.</span></div></div>
+      </div>
+    </div>
+    <div class="footer"><span>RIVER.EYE Project Presentation</span><span>08</span></div>
+  </section>
+
+  <!-- 9 Land geology -->
+  <section class="slide">
+    <div class="kicker">Landscape Context</div>
+    <h1 class="topic">Land Use, Vegetation &amp; Geology</h1>
+    <p class="summary">Place the river inside its landscape — land cover, vegetation condition, and geology cues around the banks.</p>
+    <div class="layout">
+      <div class="visual"><img src="images/rivereye-land-geology.jpg" alt="Land and geology" /></div>
+      <div class="parts">
+        <div class="part"><i>01</i><div><strong>Land Use / LULC</strong><span>Corridor land-cover context for planning conversations.</span></div></div>
+        <div class="part"><i>02</i><div><strong>Vegetation Health</strong><span>Green condition and vegetation-type storytelling along banks.</span></div></div>
+        <div class="part"><i>03</i><div><strong>Geology Workspace</strong><span>Lithology, erosion, main stem, and related terrain modules.</span></div></div>
+        <div class="part"><i>04</i><div><strong>Climate &amp; AQI</strong><span>Environmental pressure layers that sit beside river operations.</span></div></div>
+      </div>
+    </div>
+    <div class="footer"><span>RIVER.EYE Project Presentation</span><span>09</span></div>
+  </section>
+
+  <!-- 10 Controls -->
+  <section class="slide">
+    <div class="kicker">Operator Toolkit</div>
+    <h1 class="topic">Layers, Settings &amp; Controls</h1>
+    <p class="summary">Turn features on and off, refine the look of water and sky, and keep the twin comfortable for demos and daily use.</p>
+    <div class="matrix">
+      <div class="cell"><strong>Layers Panel</strong><span>River, grid, bridge names, vegetation, depth zones, flood lines, and flood stage visuals.</span></div>
+      <div class="cell"><strong>Settings</strong><span>Quality, sky/atmosphere, glassy water, chainage markers, tours, and reset view.</span></div>
+      <div class="cell"><strong>Toolbar</strong><span>Compass, zoom, overview, VIEW 2D/3D, Silt, Hotspot, Flood, Rain.</span></div>
+      <div class="cell"><strong>Analytics Nav</strong><span>Digital Twin, Geology, Water Quality, Pollution, Land Use, Climate &amp; AQI.</span></div>
+    </div>
+    <div class="footer"><span>RIVER.EYE Project Presentation</span><span>10</span></div>
+  </section>
+
+  <!-- 11 Closing -->
+  <section class="slide closing">
+    <div class="kicker">One Corridor · One Twin</div>
+    <h1 class="big">Everything needed to see, understand, and explore Mula–Mutha — in one RIVER.EYE experience.</h1>
+    <p class="summary">3D twin · live monitoring · rainfall response · flood intelligence · silt analysis · water quality · landscape context.</p>
+    <div class="chips" style="margin-top:10mm">
+      <b>See the river</b><b>Understand the flow</b><b>Protect the future</b>
+    </div>
+    <div class="visual" style="position:absolute; right:16mm; bottom:18mm; width:145mm; height:78mm;">
+      <img src="images/rivereye-hero.jpg" alt="Closing visual" />
+    </div>
+    <div class="footer"><span>RIVER.EYE · PLANET.EYE AI</span><span>11</span></div>
+  </section>
+
+</body>
+</html>

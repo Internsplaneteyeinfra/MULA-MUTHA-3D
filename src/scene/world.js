@@ -748,10 +748,10 @@ export async function createWorld(canvas, dataset, tooltip, { onCoreReady } = {}
     }
   }
 
-  // Yield one frame so the canvas can present, then load the 50 m river-side strip.
+  // Yield one frame so the canvas can present, then start the river-side strip immediately.
   const urbanDone = new Promise((resolve) => {
-  requestAnimationFrame(() => {
-      setTimeout(() => loadUrbanLayers().finally(resolve), 50);
+    requestAnimationFrame(() => {
+      void loadUrbanLayers().finally(resolve);
     });
   });
 

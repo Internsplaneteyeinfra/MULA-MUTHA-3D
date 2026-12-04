@@ -46,7 +46,7 @@ import {
 } from "../data/siltPeriods.generated.js";
 
 const CONFIG_URL = "/data/hydrology/hydrologyConfig.json";
-const CONFIG_VERSION = 28;
+const CONFIG_VERSION = 29;
 
 /** Shared LatLonBox from JalNetra WQ / pollution GroundOverlays (2026-11-11). */
 const JALNETRA_WQ_BOUNDS = {

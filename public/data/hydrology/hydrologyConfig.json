@@ -1,5 +1,5 @@
 {
-  "version": 28,
+  "version": 29,
   "crs": "EPSG:4326",
   "projectionNote": "Use MULA-MUTHA-3D lonLatToLocal + terrainHeightAt. Do not use Leaflet coords as Three.js.",
   "layers": [
@@ -10,15 +10,15 @@
       "type": "groundOverlay",
       "crs": "EPSG:4326",
       "bounds": {
-        "north": 18.54772933,
-        "south": 18.52031458,
-        "east": 73.9939142,
-        "west": 73.85449071
+        "north": 18.56235850242967,
+        "south": 18.509121676972974,
+        "east": 73.99637575213919,
+        "west": 73.8497860331936
       },
-      "overlay": "/data/hydrology/geology/overlay.png",
-      "legend": "/data/hydrology/geology/legend.png?v=16",
+      "overlay": "/data/hydrology/geology/overlay.png?v=29",
+      "legend": "/data/hydrology/geology/legend.png?v=29",
       "meta": "/data/hydrology/geology/meta.json",
-      "source": "src/jalnetra kml/lithology.kml",
+      "source": "lITHOLOGY_MULAMUTHA.kmz",
       "opacity": 0.78,
       "gridSegments": 96,
       "liftM": 0.35,

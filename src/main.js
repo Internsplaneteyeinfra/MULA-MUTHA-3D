@@ -158,7 +158,7 @@ const GIS_PREFETCH = [
 function prefetchGisData() {
   const base = import.meta.env.BASE_URL.replace(/\/$/, "");
   let i = 0;
-  // Two at a time, low priority: the film's video stream keeps the bandwidth it needs.
+  // Four at a time after the film has downloaded — speeds buildings/terrain warm cache.
   const next = () => {
     const url = GIS_PREFETCH[i++];
     if (!url || gisBootPromise) return;
@@ -167,6 +167,8 @@ function prefetchGisData() {
       .catch(() => {})
       .finally(next);
   };
+  next();
+  next();
   next();
   next();
 }
@@ -276,13 +278,11 @@ async function boot() {
     showRiverBackdrop();
     requestAnimationFrame(loop);
 
-    // Keep the intro handoff quick: the core river/terrain scene is ready already. Urban detail,
-    // fishing, hydrology, live weather/discharge and BOD/COD continue loading in the background.
-    // Waiting for those optional layers here held the title card at 97% for several extra seconds.
+    // Enter 3D quickly: core river/terrain is enough. Buildings/trees/hydro keep loading in the background.
     await Promise.all([
-      Promise.race([app.whenReady, new Promise((resolve) => setTimeout(resolve, 2500))]),
-      Promise.race([firstLiveData, new Promise((resolve) => setTimeout(resolve, 1200))]),
-      Promise.race([bodCodReady, new Promise((resolve) => setTimeout(resolve, 700))]),
+      Promise.race([app.whenReady, new Promise((resolve) => setTimeout(resolve, 1200))]),
+      Promise.race([firstLiveData, new Promise((resolve) => setTimeout(resolve, 500))]),
+      Promise.race([bodCodReady, new Promise((resolve) => setTimeout(resolve, 350))]),
     ]);
     progress(0.995, "Finalising…");
     try {

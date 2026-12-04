@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>RIVER.EYE — Components, Meaning &amp; Reuse</title>
+  <style>
+    @page { size: A4; margin: 16mm 14mm; }
+    :root {
+      --ink: #12263a;
+      --muted: #526778;
+      --line: #d7e3eb;
+      --accent: #0f6f8a;
+      --soft: #eef6f9;
+      --warn: #8a5a12;
+      --warn-bg: #fff7e8;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); font: 11pt/1.45 "Segoe UI", Calibri, Arial, sans-serif; }
+    h1, h2, h3 { color: #0b3b4d; page-break-after: avoid; }
+    h1 { font-size: 22pt; margin: 0 0 6px; }
+    h2 { font-size: 14pt; margin: 20px 0 8px; border-bottom: 2px solid var(--accent); padding-bottom: 4px; }
+    h3 { font-size: 11.5pt; margin: 12px 0 6px; color: var(--accent); }
+    p, li { font-size: 10.5pt; }
+    .cover {
+      min-height: 240mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 18mm 8mm;
+      background: linear-gradient(165deg, #16324a, #0f6f8a 55%, #1aa0b8);
+      color: #fff;
+      page-break-after: always;
+    }
+    .cover .kicker { letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.82; font-size: 10pt; }
+    .cover h1 { color: #fff; font-size: 26pt; margin: 10px 0; }
+    .cover .sub { font-size: 13pt; opacity: 0.93; max-width: 155mm; }
+    .cover .meta { margin-top: 28mm; font-size: 10pt; opacity: 0.88; }
+    table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 9.4pt; }
+    th, td { border: 1px solid var(--line); padding: 6px 7px; text-align: left; vertical-align: top; }
+    th { background: var(--soft); }
+    .badge {
+      display: inline-block; padding: 2px 7px; border-radius: 999px;
+      font-size: 8pt; font-weight: 700; letter-spacing: 0.03em;
+    }
+    .live { background: #e5f8ef; color: #176b3a; }
+    .scenario { background: var(--warn-bg); color: var(--warn); }
+    .gis { background: #eaf1ff; color: #2a4e9a; }
+    .visual { background: #f3e9ff; color: #5a3a8a; }
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin: 8px 0;
+      background: #fff;
+      page-break-inside: avoid;
+    }
+    .card strong.title { display: block; margin-bottom: 3px; color: #0b3b4d; }
+    .note { background: var(--soft); border-left: 4px solid var(--accent); padding: 8px 10px; margin: 10px 0; font-size: 9.5pt; }
+    .warnbox { background: var(--warn-bg); border-left: 4px solid #d4a017; padding: 8px 10px; margin: 10px 0; font-size: 9.5pt; }
+    .footer-note { color: var(--muted); font-size: 9pt; margin-top: 18px; }
+    ul.compact { margin: 4px 0; padding-left: 18px; }
+    ul.compact li { margin: 2px 0; }
+  </style>
+</head>
+<body>
+  <section class="cover">
+    <div class="kicker">PLANET.EYE AI · Systems &amp; Knowledge Transfer</div>
+    <h1>RIVER.EYE Components</h1>
+    <div class="sub">What every major part of the project is, what it represents, why it matters, and how to reuse it on other river / digital-twin projects.</div>
+    <div class="meta">
+      Document 2 of 2 · Meaning, science intent &amp; portability<br />
+      Project: MULA-MUTHA-3D · Product names: RIVER.EYE / PLANET.EYE AI<br />
+      Audience: product, engineering, partners building the next river twin
+    </div>
+  </section>
+
+  <h2>1. What this project is</h2>
+  <p><strong>RIVER.EYE</strong> is a browser-based <strong>3D river digital twin</strong> for the <strong>Mula–Mutha corridor in Pune</strong>. It combines:</p>
+  <ul class="compact">
+    <li>a geospatial 3D scene (terrain, channel, bridges, city context),</li>
+    <li>live / archived hydrology and water-quality feeds when available,</li>
+    <li>thematic environmental intelligence (silt, vegetation, pollution, flood archives),</li>
+    <li>and scenario tools (rainfall–runoff–stage response) that are clearly labelled as modelled.</li>
+  </ul>
+  <div class="note">Useful for other projects because it is a <strong>full product shell</strong>: cinematic entry, honest boot progress, map chrome, chainage navigation, live charts, flood playback, and scenario coupling — not only a 3D model.</div>
+
+  <h2>2. Project facts</h2>
+  <table>
+    <tr><th>Item</th><th>Value</th><th>Note</th></tr>
+    <tr><td>Product</td><td>RIVER.EYE / PLANET.EYE AI</td><td>Brand + platform naming</td></tr>
+    <tr><td>River</td><td>Mula–Mutha, Pune</td><td>Urban confluence corridor</td></tr>
+    <tr><td>CRS</td><td>EPSG:32643</td><td>UTM zone for local metric work</td></tr>
+    <tr><td>Chainage landmarks</td><td>Sangam → Manjari (and intermediate bridges/areas)</td><td>From corridor KML / landmarks</td></tr>
+    <tr><td>Chainage step</td><td>10 m</td><td>Navigation + telemetry binding</td></tr>
+    <tr><td>Tech stack</td><td>Vite, Three.js, React (landing), GeoTIFF, proj4</td><td>Cesium used for live film fallback</td></tr>
+    <tr><td>Live services</td><td>NadiTwin, JalNetra, Open-Meteo</td><td>When network/API available</td></tr>
+    <tr><td>Rainfall catchment used in engine</td><td>150 km² assumed</td><td>Not the full published basin figure</td></tr>
+  </table>
+  <div class="warnbox"><strong>Do not over-claim:</strong> illustrative flood stage and rainfall simulation are scenarios. Live charts/flood catalog are “live when API is up.” Product GIS layers are archived intelligence, not real-time sensors unless labelled otherwise.</div>
+
+  <h2>3. Provenance classes (read this first)</h2>
+  <table>
+    <tr><th>Class</th><th>Meaning</th><th>Examples</th></tr>
+    <tr><td><span class="badge live">Live / API</span></td><td>Operational or remote feed when online</td><td>NadiTwin Q/WSE, Open-Meteo, JalNetra flood catalog / BOD–COD</td></tr>
+    <tr><td><span class="badge gis">Product GIS / archive</span></td><td>Prepared spatial products</td><td>LULC, silt series, lithology, historical flood lines, fishing KML</td></tr>
+    <tr><td><span class="badge scenario">Scenario / assumed</span></td><td>Modelled what-if; needs recalibration</td><td>Rainfall UH, CN70, 150 km² catchment, illustrative stage slider</td></tr>
+    <tr><td><span class="badge visual">Visual engagement</span></td><td>Story / atmosphere</td><td>Landing film, fish schools, cinematic sky</td></tr>
+  </table>
+
+  <h2>4. Product shell — what it means &amp; reuse</h2>
+
+  <div class="card">
+    <strong class="title">Landing film + boot stages <span class="badge visual">Visual</span></strong>
+    <p><strong>What it is:</strong> cinematic intro (stored video or live Cesium film) and a hold screen while GIS assets load.</p>
+    <p><strong>What it represents:</strong> brand storytelling + honest waiting UX (“the twin is assembling”).</p>
+    <p><strong>Useful elsewhere:</strong> reuse the film/hold pattern for any river launch; swap video, river names marquee, and boot stage list.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">Brand telemetry bar + weather/reach strip <span class="badge live">Live</span></strong>
+    <p><strong>What it is:</strong> always-on water stage / bed (or stream WQ in joining-streams mode) plus discharge, BOD, COD, weather.</p>
+    <p><strong>What it represents:</strong> “where am I hydrologically right now?”</p>
+    <p><strong>Useful elsewhere:</strong> bind any chainage-indexed WSE/Q/WQ series to the same chrome.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">Analytics nav + theme HUDs</strong>
+    <p><strong>What it is:</strong> Geology, Water Quality, Pollution, Land Use, Climate/AQI entry points.</p>
+    <p><strong>What it represents:</strong> domain discovery without dumping all layers onto the map at once.</p>
+    <p><strong>Useful elsewhere:</strong> keep the icon HUD pattern; swap theme modules per river program.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">Right GIS toolbar</strong>
+    <p><strong>What it is:</strong> compass, zoom, overview, 2D/3D, feature panels (Silt, Hotspot, Layers, Settings, Flood, Rain).</p>
+    <p><strong>What it represents:</strong> familiar map-product controls for a 3D twin.</p>
+    <p><strong>Useful elsewhere:</strong> drop-in interaction chrome for other Three.js corridor apps.</p>
+  </div>
+
+  <h2>5. Spatial / 3D components</h2>
+
+  <div class="card">
+    <strong class="title">Terrain (FABDEM DTM) <span class="badge gis">GIS</span></strong>
+    <p><strong>What it is:</strong> digital elevation mesh for the corridor, with optional vertical exaggeration.</p>
+    <p><strong>What it means:</strong> the physical ground the river sits in — banks, floodplain, urban grade.</p>
+    <p><strong>Reuse:</strong> swap DTM + CRS; keep mesh/exaggeration pipeline.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">River water / glassy shaders / fill response</strong>
+    <p><strong>What it is:</strong> channel water surface, flow look, and stage-driven rise/inundation visuals.</p>
+    <p><strong>What it means:</strong> the living water body users judge first; also the visual sink for scenario WSE.</p>
+    <p><strong>Reuse:</strong> reusable water stack; recalibrate depths and never double-count runoff sources.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">10 m chainage corridor</strong>
+    <p><strong>What it is:</strong> longitudinal stationing from Sangam toward Manjari with landmark destinations.</p>
+    <p><strong>What it means:</strong> the shared spatial language for camera, telemetry, flood patches, and charts.</p>
+    <p><strong>Reuse:</strong> highest-value twin primitive — rebuild with local chainage KML for any river.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">Bridges, urban fabric, vegetation</strong>
+    <p><strong>What it is:</strong> 3D landmarks and city/green context.</p>
+    <p><strong>What it means:</strong> orientation (“I am at Hadapsar bridge”) and urban exposure context for flood/WQ stories.</p>
+    <p><strong>Reuse:</strong> optional asset layers; denser for urban rivers, lighter for rural reaches.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">Depth zones</strong>
+    <p><strong>What it is:</strong> classed depth display along the channel.</p>
+    <p><strong>What it means:</strong> bathymetric / depth storytelling for navigation and hazard communication.</p>
+    <p><strong>Reuse:</strong> feed from survey grids or API depth products.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">API flood layer (JalNetra) <span class="badge live">Live/API</span></strong>
+    <p><strong>What it is:</strong> catalogued flood scenes with date playback, compare, and patch focus.</p>
+    <p><strong>What it means:</strong> observed/processed inundation intelligence for specific dates — not a random animation.</p>
+    <p><strong>Reuse:</strong> plug an equivalent flood catalog API; keep Stored/Generatable/Unavailable honesty.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">Illustrative flood stage slider <span class="badge scenario">Scenario</span></strong>
+    <p><strong>What it is:</strong> elevation-based water raise for visualization.</p>
+    <p><strong>What it means:</strong> a teaching/demo aid. Explicitly <strong>not</strong> a hydrodynamic flood model.</p>
+    <p><strong>Reuse:</strong> only with a clear disclaimer; do not mix with verified flood extents in reports.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">Historical flood lines <span class="badge gis">Archive</span></strong>
+    <p><strong>What it is:</strong> multi-year flood outline overlays.</p>
+    <p><strong>What it means:</strong> memory of past footprints for planning conversations.</p>
+    <p><strong>Reuse:</strong> any multi-year extent KML/GeoJSON set.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">Pollution hotspot layer</strong>
+    <p><strong>What it is:</strong> ranked multi-indicator sites with a step dock.</p>
+    <p><strong>What it means:</strong> triage — where to look first for BOD/COD and related stress.</p>
+    <p><strong>Reuse:</strong> scoring + dock UI pattern for any river’s hotspot inventory.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">Silt Area Analysis</strong>
+    <p><strong>What it is:</strong> four-point AOI sampling with monthly/historical silt class and volume dashboards.</p>
+    <p><strong>What it means:</strong> sediment dynamics in a user-chosen patch of the corridor.</p>
+    <p><strong>Reuse:</strong> needs archived silt rasters/series; the 4-point + chart shell is portable.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">Joining streams / drainage mouths</strong>
+    <p><strong>What it is:</strong> tributary/nalla entries with local BOD/COD storytelling.</p>
+    <p><strong>What it means:</strong> pollution often arrives from the sides, not only from upstream main stem.</p>
+    <p><strong>Reuse:</strong> stream inventory + mouth WQ samples for other urban rivers.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">Fishing points <span class="badge visual">Visual / amenity</span></strong>
+    <p><strong>What it is:</strong> KML fishing locations and fish visuals.</p>
+    <p><strong>What it means:</strong> human use / engagement layer — not engineering proof.</p>
+    <p><strong>Reuse:</strong> optional; turn off for strict engineering builds.</p>
+  </div>
+
+  <h2>6. Services &amp; science engines</h2>
+
+  <div class="card">
+    <strong class="title">NadiTwin + Charts (HydroIntel) <span class="badge live">Live</span></strong>
+    <p><strong>What it is:</strong> live/historic discharge, stage, hydrograph, margin board with provenance.</p>
+    <p><strong>What it means:</strong> the operational “truth surface” of the twin when the API is healthy.</p>
+    <p><strong>Reuse:</strong> highest reuse if the next river has a NadiTwin-like feed; keep no-fabrication policy.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">JalNetra (flood / depth / BOD–COD) <span class="badge live">Live/API</span></strong>
+    <p><strong>What it is:</strong> remote-sensing and flood pipeline products.</p>
+    <p><strong>What it means:</strong> satellite-era water intelligence layered onto the twin.</p>
+    <p><strong>Reuse:</strong> contract similar EO APIs with the same status honesty (stored vs generating).</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">Rainfall–runoff–hydraulic scenario engine <span class="badge scenario">Scenario</span></strong>
+    <p><strong>What it is:</strong> SCS-CN losses, triangular unit hydrograph, upstream Q + routed runoff, Manning-style stage, DTM inundation stats, coupled 3D water update.</p>
+    <p><strong>What it means:</strong> “what if this rain and this upstream discharge?” for demos and exploration.</p>
+    <p><strong>Reuse:</strong> keep the pipeline; <strong>recalibrate</strong> catchment area, CN, lag, cross-section assumptions; never present as verified design flood without calibration.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">Coupled scenario / river fill clock</strong>
+    <p><strong>What it is:</strong> shared playback linking rainfall runoff, discharge deltas, and water rise.</p>
+    <p><strong>What it means:</strong> one clock so graphs, metrics, and 3D stay synchronized.</p>
+    <p><strong>Reuse:</strong> essential pattern for any multi-panel twin simulation.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">Open-Meteo weather <span class="badge live">Live</span></strong>
+    <p><strong>What it is:</strong> local temperature/conditions/wind.</p>
+    <p><strong>What it means:</strong> situational context beside river telemetry.</p>
+    <p><strong>Reuse:</strong> drop-in for almost any geography.</p>
+  </div>
+
+  <div class="card">
+    <strong class="title">Thematic environmental services</strong>
+    <p><strong>What they are:</strong> vegetation, LULC, climate impact, AQI, foam/pollution overlays.</p>
+    <p><strong>What they mean:</strong> river health is multi-factor — water quantity alone is not enough.</p>
+    <p><strong>Reuse:</strong> modular; enable only layers you can provenance.</p>
+  </div>
+
+  <h2>7. How this helps another river project</h2>
+  <table>
+    <tr><th>If your next project needs…</th><th>Reuse from RIVER.EYE</th><th>What you must replace / recalibrate</th></tr>
+    <tr><td>Brand + onboarding</td><td>Landing film/hold, boot stages</td><td>Film, river names, stage list</td></tr>
+    <tr><td>Longitudinal navigation</td><td>10 m chainage ruler + destinations</td><td>Local chainage KML / landmarks</td></tr>
+    <tr><td>Operational hydro charts</td><td>Charts LIVE/HISTORIC shell + provenance rules</td><td>Hydro API endpoints / station IDs</td></tr>
+    <tr><td>Flood communication</td><td>Flood dock playback/compare UX</td><td>Flood catalog API or local extents</td></tr>
+    <tr><td>What-if rainfall demos</td><td>Rain panel + UH/stage coupling</td><td>Catchment, CN, lag, geometry; keep scenario labels</td></tr>
+    <tr><td>Sediment storytelling</td><td>Silt 4-point dashboard</td><td>Silt raster archive and classes</td></tr>
+    <tr><td>Pollution triage</td><td>Hotspot rank dock</td><td>Site list + indicators</td></tr>
+    <tr><td>3D corridor scene</td><td>Terrain/water/bridges/urban pipeline</td><td>DTM, assets, CRS, AOI</td></tr>
+  </table>
+
+  <h2>8. Porting checklist (other river twin)</h2>
+  <ol>
+    <li>Define CRS and AOI; prepare DTM.</li>
+    <li>Build authoritative chainage (recommend 10 m or project standard).</li>
+    <li>Connect live hydro API (or mark charts unavailable — never fabricate).</li>
+    <li>Attach flood catalog or historical extents with clear status.</li>
+    <li>Decide which thematic modules ship in v1 (WQ, silt, LULC, hotspots).</li>
+    <li>If shipping rainfall scenario: recalibrate catchment/CN/lag; label ASSUMED.</li>
+    <li>Keep UI chrome (toolbar, layers, settings) and swap content behind it.</li>
+    <li>Rewrite landing film + boot stages for the new river brand.</li>
+  </ol>
+
+  <h2>9. One-page glossary (quick)</h2>
+  <table>
+    <tr><th>Term</th><th>Plain meaning in RIVER.EYE</th></tr>
+    <tr><td>WSE / Water Stage</td><td>Water surface elevation / level shown for the selected place</td></tr>
+    <tr><td>Discharge (Q)</td><td>Flow rate in m³/s</td></tr>
+    <tr><td>Chainage</td><td>Distance station along the river (0+000 style)</td></tr>
+    <tr><td>BOD / COD</td><td>Organic pollution indicators (higher generally worse)</td></tr>
+    <tr><td>Hotspot</td><td>Ranked location of multi-indicator stress</td></tr>
+    <tr><td>Scenario rainfall</td><td>Modelled rain→runoff→stage story, not a gauge event unless calibrated</td></tr>
+    <tr><td>API flood</td><td>Catalog flood scene from JalNetra pipeline</td></tr>
+    <tr><td>Illustrative flood</td><td>Simple elevation raise for visual explanation only</td></tr>
+    <tr><td>Digital twin</td><td>Living digital representation of the corridor + data + scenarios</td></tr>
+  </table>
+
+  <p class="footer-note">End of Document 2 — RIVER.EYE Components, Meaning &amp; Reuse. Pair with Document 1 (User Guide) for operators.</p>
+</body>
+</html>

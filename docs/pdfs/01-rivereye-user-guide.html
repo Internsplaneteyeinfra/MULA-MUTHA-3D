@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>RIVER.EYE — User Guide (After Full Load)</title>
+  <style>
+    @page { size: A4; margin: 16mm 14mm; }
+    :root {
+      --ink: #102433;
+      --muted: #4a6675;
+      --line: #d5e4ec;
+      --accent: #0e7f96;
+      --soft: #eef7fa;
+      --warn: #8a5a12;
+      --warn-bg: #fff6e6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      font: 11pt/1.45 "Segoe UI", Calibri, Arial, sans-serif;
+    }
+    h1, h2, h3 { page-break-after: avoid; color: #0b3b4d; }
+    h1 { font-size: 22pt; margin: 0 0 6px; letter-spacing: 0.02em; }
+    h2 { font-size: 14pt; margin: 22px 0 8px; border-bottom: 2px solid var(--accent); padding-bottom: 4px; }
+    h3 { font-size: 12pt; margin: 14px 0 6px; color: var(--accent); }
+    p, li { font-size: 10.5pt; }
+    .cover {
+      min-height: 240mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 18mm 8mm;
+      background: linear-gradient(165deg, #0b3b4d, #0e6f86 55%, #1597ad);
+      color: #fff;
+      page-break-after: always;
+    }
+    .cover .kicker { letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.8; font-size: 10pt; }
+    .cover h1 { color: #fff; font-size: 28pt; margin: 10px 0; }
+    .cover .sub { font-size: 13pt; opacity: 0.92; max-width: 150mm; }
+    .cover .meta { margin-top: 28mm; font-size: 10pt; opacity: 0.85; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 8.5pt;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      vertical-align: middle;
+    }
+    .live { background: #e5f8ef; color: #176b3a; }
+    .scenario { background: var(--warn-bg); color: var(--warn); }
+    .gis { background: #eaf1ff; color: #2a4e9a; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0 12px;
+      font-size: 9.5pt;
+    }
+    th, td {
+      border: 1px solid var(--line);
+      padding: 6px 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--soft); color: #0b3b4d; }
+    ol.steps { padding-left: 18px; }
+    ol.steps li { margin: 4px 0; }
+    .note {
+      background: var(--soft);
+      border-left: 4px solid var(--accent);
+      padding: 8px 10px;
+      margin: 10px 0;
+      font-size: 9.5pt;
+    }
+    .warnbox {
+      background: var(--warn-bg);
+      border-left: 4px solid #d4a017;
+      padding: 8px 10px;
+      margin: 10px 0;
+      font-size: 9.5pt;
+    }
+    .toc a { color: var(--ink); text-decoration: none; }
+    .toc li { margin: 4px 0; }
+    .footer-note { color: var(--muted); font-size: 9pt; margin-top: 18px; }
+    .section { page-break-inside: avoid; }
+  </style>
+</head>
+<body>
+  <section class="cover">
+    <div class="kicker">PLANET.EYE AI · Mula–Mutha River Intelligence Platform</div>
+    <h1>RIVER.EYE User Guide</h1>
+    <div class="sub">How to open, explore, and use every part of the 3D digital twin after the scene has fully loaded.</div>
+    <div class="meta">
+      Document 1 of 2 · End-user operations guide<br />
+      Corridor: Mula–Mutha River, Pune · Product: RIVER.EYE / PLANET.EYE AI<br />
+      Audience: operators, reviewers, demos · Version: v1.0 style release
+    </div>
+  </section>
+
+  <h2>1. Purpose of this guide</h2>
+  <p>This PDF explains <strong>how to use RIVER.EYE after it is fully loaded</strong>: every main button, panel, graph, and information path. It is a “how to see / how to open” guide, not a science paper.</p>
+  <div class="note"><strong>Before you start:</strong> finish or skip the landing film, wait until the boot stages complete, and confirm the 3D river scene plus toolbar are visible.</div>
+  <div class="warnbox"><strong>Live vs scenario:</strong> labels below mark whether a feature shows live/API data, product GIS archives, or modelled scenario results. Never treat scenario rainfall/flood visuals as engineering verification.</div>
+
+  <h2>2. Quick map of the screen</h2>
+  <table>
+    <tr><th>Area</th><th>What you see</th><th>What it is for</th></tr>
+    <tr><td>Top brand bar</td><td>Logo, Water Stage, River Bed</td><td>Current hydrology at selected chainage</td></tr>
+    <tr><td>Top weather / reach strip</td><td>Live Discharge, BOD, COD, weather</td><td>Live river + atmosphere snapshot</td></tr>
+    <tr><td>Top analytics icons</td><td>Digital Twin, Geology, Water Quality, Pollution, Land Use, Climate</td><td>Theme workspaces and charts</td></tr>
+    <tr><td>Right toolbar</td><td>Compass, Zoom, Overview, VIEW, Silt, Hotspot, Layers, Settings, Flood, Rain</td><td>Navigation and feature panels</td></tr>
+    <tr><td>Bottom chainage ruler</td><td>0+000 → end, landmark letters</td><td>Move along the river</td></tr>
+    <tr><td>3D viewport</td><td>River, terrain, bridges, city, overlays</td><td>Visual twin</td></tr>
+  </table>
+
+  <h2>3. First minutes after load</h2>
+  <ol class="steps">
+    <li>Confirm the landing hold screen is gone and the 3D corridor is interactive.</li>
+    <li>Look at the brand bar: <strong>WATER STAGE</strong> and <strong>RIVER BED</strong>.</li>
+    <li>Check the top-right strip for <strong>LIVE DISCHARGE</strong>, <strong>BOD</strong>, <strong>COD</strong>, and weather.</li>
+    <li>Drag the bottom chainage ruler to a landmark (for example Hadapsar).</li>
+    <li>Use right toolbar <strong>Overview</strong>, then <strong>VIEW → 3D</strong> to settle the camera.</li>
+  </ol>
+
+  <h2>4. Right toolbar — every button</h2>
+  <div class="section">
+    <h3>4.1 Compass / Zoom / Overview / VIEW</h3>
+    <ol class="steps">
+      <li><strong>Compass:</strong> click N/S/E/W (or diagonals). Center <strong>◎</strong> resets North-up.</li>
+      <li><strong>Zoom + / −:</strong> zoom the camera. Fullscreen toggles browser/app fullscreen where available.</li>
+      <li><strong>Overview:</strong> jumps to a full-corridor overview pose.</li>
+      <li><strong>VIEW:</strong> switch <strong>2D</strong> (map/aerial style) or <strong>3D</strong> (perspective river view).</li>
+    </ol>
+  </div>
+
+  <div class="section">
+    <h3>4.2 Silt</h3>
+    <p><span class="badge gis">Product GIS</span> Sediment analysis for a user-drawn area.</p>
+    <ol class="steps">
+      <li>Click <strong>Silt</strong>.</li>
+      <li>Read the hint: select <strong>4 points</strong> around the area to analyze.</li>
+      <li>Click four points on the river/bank in the 3D view.</li>
+      <li>Use <strong>Edit Points</strong>, <strong>Clear</strong>, <strong>Surface / Cutaway</strong>, or <strong>Close</strong>.</li>
+      <li>Open the <strong>Silt Analysis Dashboard</strong>: choose Area / Year / Month; use Prev / Play / Pause / Next and Speed.</li>
+      <li>Read charts: Spatial Silt Classification, Monthly Silt Volume, Monthly Silt Classification. Maximize a chart if needed.</li>
+      <li>Minimize the dashboard to enlarge the 3D viewport (camera pose is preserved).</li>
+    </ol>
+  </div>
+
+  <div class="section">
+    <h3>4.3 Hotspot</h3>
+    <p><span class="badge live">Live / saved WQ where available</span> Ranked pollution sites.</p>
+    <ol class="steps">
+      <li>Click <strong>Hotspot</strong>.</li>
+      <li>Use the bottom dock: <strong>RANK n / N</strong>, BOD, COD, and related pills.</li>
+      <li>Press <strong>‹ ›</strong> to step between hotspots. Camera focuses the selected site.</li>
+    </ol>
+  </div>
+
+  <div class="section">
+    <h3>4.4 Layers</h3>
+    <ol class="steps">
+      <li>Click <strong>Layers</strong>.</li>
+      <li><strong>Base Layers:</strong> River, Map Reference Grid, Bridge Names, Vegetation.</li>
+      <li><strong>Depth Zones:</strong> turn on Show Depth Zones and read depth stats.</li>
+      <li><strong>Flood Controls:</strong>
+        <ul>
+          <li><strong>Show API Flood</strong> — JalNetra flood extent when available <span class="badge live">Live/API</span></li>
+          <li><strong>Flood Lines</strong> — historical flood outlines (2016–2026 style archive) <span class="badge gis">Archive</span></li>
+          <li><strong>Illustrative Water Stage</strong> slider — visual stage rise only <span class="badge scenario">Scenario / not hydrodynamic</span></li>
+        </ul>
+      </li>
+      <li>Close with <strong>X</strong>.</li>
+    </ol>
+  </div>
+
+  <div class="section">
+    <h3>4.5 Settings</h3>
+    <ol class="steps">
+      <li>Click <strong>Settings</strong>.</li>
+      <li>Set <strong>Rendering Quality</strong> (Low / Balanced / High).</li>
+      <li>Adjust <strong>Sky &amp; Atmosphere</strong> presets (calm, clear, raining, cloud density, sun, haze).</li>
+      <li>Tune <strong>Glassy Water</strong> (animated flow, opacity, speed).</li>
+      <li>Configure <strong>Chainage</strong> markers and numbering style.</li>
+      <li>Use Advanced actions: Reset view, Bathymetry view, Water tour, River cinematic tour.</li>
+    </ol>
+  </div>
+
+  <div class="section">
+    <h3>4.6 Flood</h3>
+    <p><span class="badge live">JalNetra catalog when online</span></p>
+    <ol class="steps">
+      <li>Click <strong>Flood</strong> to open the left flood dock.</li>
+      <li>Read Flood result: Date, Flood area, Max depth, Status.</li>
+      <li>Expand for observation window, water area, levels, rise, Updated time.</li>
+      <li>Use <strong>Replay / Focus / Clear</strong>.</li>
+      <li>In <strong>FLOOD PLAYBACK</strong>: pick date with ‹ ›, Play/Pause, scrub River→Extent, refresh catalog, open year chips (Stored / Generatable / Loading / Unavailable).</li>
+      <li>Use <strong>Flood Compare</strong> for two dates and metric deltas.</li>
+      <li>Click connected flood patches (Floods 1, 2, 3…) to locate chainage/coordinates.</li>
+    </ol>
+  </div>
+
+  <div class="section">
+    <h3>4.7 Rain (Rainfall Simulation)</h3>
+    <p><span class="badge scenario">Scenario · uncalibrated hydrology</span> Does not call JalNetra flood generation.</p>
+    <ol class="steps">
+      <li>Click <strong>Rain</strong>.</li>
+      <li>Set <strong>Total rainfall</strong> (0–800 mm) and <strong>Rain duration</strong> (1 hour to 7 days).</li>
+      <li>Confirm Distribution is <strong>Uniform (scenario)</strong>.</li>
+      <li>Set <strong>Upstream discharge</strong> (0–3000 m³/s).</li>
+      <li>Read Avg intensity, Accumulated, Baseline Q, Upstream inflow.</li>
+      <li>Optional: click <strong>Expand</strong> for a full-screen readable panel.</li>
+      <li>Press <strong>Start</strong>. Use Pause / Resume / Reset and speeds 1×–30×.</li>
+      <li>Watch KPIs: Rainfall runoff, Peak discharge, Water-level rise, Current water level, Flooded area, Flood volume.</li>
+      <li>Open Flood Intelligence metrics: Max depth, Flood arrival, Peak flood, Back to baseline.</li>
+      <li>Graph tabs: <strong>Water Level</strong>, <strong>Discharge</strong>, <strong>Rainfall</strong>, <strong>Flooded Area</strong>. Maximize or export PNG.</li>
+      <li>Scrub the timeline; seeking updates rain, runoff, discharge, WSE, flooded area, and 3D water together.</li>
+    </ol>
+  </div>
+
+  <h2>5. Top analytics icons</h2>
+  <table>
+    <tr><th>Icon tip</th><th>How to open</th><th>What you get</th></tr>
+    <tr><td>3D Digital Twin</td><td>Click once</td><td>MULA–MUTHA CHARTS modal (LIVE / HISTORIC)</td></tr>
+    <tr><td>Geology</td><td>Click</td><td>Lithology, erosion, joining streams, main stem, bathymetry modules</td></tr>
+    <tr><td>Water Quality</td><td>Click</td><td>Salinity, TSS/Turbidity, Chlorophyll/NDCI, Coliform HUDs</td></tr>
+    <tr><td>Pollution</td><td>Click</td><td>Garbage, eutrophication, nitrogen, foaming, BOD–COD themes</td></tr>
+    <tr><td>Land Use</td><td>Click</td><td>LULC, silt classification/volume, vegetation health/type</td></tr>
+    <tr><td>Climate &amp; AQI</td><td>Click</td><td>Climate impact classes/periods and AQI views</td></tr>
+  </table>
+
+  <h2>6. Chainage navigation &amp; Explore</h2>
+  <ol class="steps">
+    <li>Drag or click the bottom ruler to jump to a chainage.</li>
+    <li>Use landmark letters (S, B, D, W, H, M, K style markers) for known places: Sangam, Bund Garden, Dhanori, Wadgaon Sheri, Hadapsar, Mundhwa, Kharadi, Manjari.</li>
+    <li>If the step HUD is visible: <strong>← / →</strong> moves 10 m; <strong>▶ Explore River</strong> runs a full-reach journey (becomes ■ while travelling).</li>
+  </ol>
+
+  <h2>7. MULA–MUTHA CHARTS (Digital Twin)</h2>
+  <p><span class="badge live">NadiTwin when online</span></p>
+  <ol class="steps">
+    <li>Open from the <strong>3D Digital Twin</strong> icon.</li>
+    <li>Choose <strong>LIVE</strong> or <strong>HISTORIC</strong> (date/time/±1 h step).</li>
+    <li>Select stretch/station or enter chainage (<strong>CH</strong>).</li>
+    <li>Read the three primary graphs: Discharge Profile, River Stage Profile, Hydrograph.</li>
+    <li>Open Margin Board when available.</li>
+    <li>Check provenance labels (LIVE / HISTORICAL / MODELLED / FORECAST). Missing values show as unavailable — do not invent numbers.</li>
+  </ol>
+
+  <h2>8. Live hydrology scenario controls</h2>
+  <p><span class="badge scenario">Scenario deltas on top of live source</span></p>
+  <ol class="steps">
+    <li>Open the LIVE HYDROLOGY control (droplet / hydrology entry from charts chrome where present).</li>
+    <li>Choose Discharge / Rainfall / Both.</li>
+    <li>Apply discharge or Reset to LIVE discharge.</li>
+    <li>Start/Pause/Resume/Reset scenario playback; adjust stage or Reset to source level; Reset scenario to clear coupled state.</li>
+  </ol>
+
+  <h2>9. Geology, fishing, inspect &amp; measure</h2>
+  <ol class="steps">
+    <li><strong>Geology → Joining Streams:</strong> navigate ‹ Name i/N ›; brand bar can switch to stream BOD/COD class.</li>
+    <li><strong>Lithology:</strong> click classes for percentages.</li>
+    <li><strong>Fishing markers:</strong> hover/click a fishing point for Lon/Lat, Depth, Species, Activity. <span class="badge gis">KML amenity layer</span></li>
+    <li><strong>Inspect / measure:</strong> use measure/profile tools when active to draw A→B and open Profile analysis.</li>
+  </ol>
+
+  <h2>10. Recommended demo path (10 minutes)</h2>
+  <ol class="steps">
+    <li>Overview → 3D → chainage to Hadapsar.</li>
+    <li>Open Charts LIVE and show discharge + stage.</li>
+    <li>Open Layers → Depth Zones, then Flood Lines.</li>
+    <li>Open Flood dock and play one stored date (if catalog available).</li>
+    <li>Open Rain: 100 mm / 12 h, modest upstream Q, Start, show Water Level + Discharge graphs and 3D rise.</li>
+    <li>Open Silt, pick 4 points, play a month series.</li>
+    <li>Open Hotspot and step ranks.</li>
+    <li>Reset scenario / close panels; return to Overview.</li>
+  </ol>
+
+  <h2>11. Troubleshooting quick checks</h2>
+  <table>
+    <tr><th>Symptom</th><th>What to try</th></tr>
+    <tr><td>Still on RIVER.EYE title / preparing screen</td><td>Wait for boot stages or refresh; ensure network allows data loads</td></tr>
+    <tr><td>LIVE values show —</td><td>API may be offline; charts should show unavailable rather than fake numbers</td></tr>
+    <tr><td>Rain panel numbers tiny</td><td>Use Expand; or raise window height</td></tr>
+    <tr><td>Flood empty</td><td>Check catalog status chips; try refresh; confirm Show API Flood in Layers</td></tr>
+    <tr><td>Camera stuck</td><td>Settings → Reset view, or Overview / VIEW 3D</td></tr>
+  </table>
+
+  <p class="footer-note">End of Document 1 — RIVER.EYE User Guide. See Document 2 for what each component means and how to reuse it on other river projects.</p>
+</body>
+</html>

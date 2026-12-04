@@ -10,15 +10,15 @@
  */
 
 const STAGES = [
-  { id: "depth", label: "Water-depth grid", typicalS: 2 },
-  { id: "river", label: "River corridor · 10 m chainage", typicalS: 2.5 },
-  { id: "terrain", label: "Terrain (FABDEM DTM)", typicalS: 4 },
-  { id: "bridges", label: "Bridges", typicalS: 3 },
-  { id: "scene", label: "3D river scene", typicalS: 3 },
-  { id: "urban", label: "Buildings, roads & trees", typicalS: 6 },
-  { id: "hydro", label: "Live hydrology · NadiTwin", typicalS: 4 },
-  { id: "weather", label: "Live weather", typicalS: 3 },
-  { id: "bodcod", label: "Live BOD / COD · JalNetra", typicalS: 30 },
+  { id: "depth", label: "Water-depth grid", typicalS: 1.1 },
+  { id: "river", label: "River corridor · 10 m chainage", typicalS: 1.3 },
+  { id: "terrain", label: "Terrain (FABDEM DTM)", typicalS: 2.2 },
+  { id: "bridges", label: "Bridges", typicalS: 1.4 },
+  { id: "scene", label: "3D river scene", typicalS: 1.5 },
+  { id: "urban", label: "Buildings, roads & trees", typicalS: 2.4 },
+  { id: "hydro", label: "Live hydrology · NadiTwin", typicalS: 2 },
+  { id: "weather", label: "Live weather", typicalS: 1.5 },
+  { id: "bodcod", label: "Live BOD / COD · JalNetra", typicalS: 12 },
 ];
 
 const stages = new Map(
