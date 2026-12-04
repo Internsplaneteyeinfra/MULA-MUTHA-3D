@@ -184,13 +184,13 @@ const GEOLOGY_TOOLBAR = [
   },
 ];
 
-/** Exact class scale from bank erosion hotspot product (2016–2026, smoothed). Coverage %. */
+/** Class coverage sampled from the 2016–2026 bank erosion hotspot raster. */
 export const BANK_EROSION_CLASSES = [
-  { id: "none", label: "No erosion", color: "#90EE90", pct: "83.1%", unit: "class · %" },
-  { id: "low", label: "Low erosion", color: "#FFFF00", pct: "15.5%", unit: "class · %" },
-  { id: "moderate", label: "Moderate erosion", color: "#FFA500", pct: "1.4%", unit: "class · %" },
-  { id: "high", label: "High erosion", color: "#FF0000", pct: "0%", unit: "class · %" },
-  { id: "very_high", label: "Very high erosion", color: "#8B0000", pct: "0%", unit: "class · %" },
+  { id: "none", label: "No / Very low erosion", color: "#90EE90", pct: "99.6%", unit: "class · %" },
+  { id: "low", label: "Low erosion", color: "#FFFF00", pct: "0.4%", unit: "class · %" },
+  { id: "moderate", label: "Moderate erosion", color: "#FFA500", pct: "0.0%", unit: "class · %" },
+  { id: "high", label: "High erosion", color: "#FF0000", pct: "0.0%", unit: "class · %" },
+  { id: "very_high", label: "Very high erosion", color: "#800000", pct: "0.0%", unit: "class · %" },
 ];
 
 /** Depth ramp of RIverDepth_mulamutha.kml (shallow → deep · 0.25–2.6 m). */

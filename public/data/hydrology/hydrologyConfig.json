@@ -1,5 +1,5 @@
 {
-  "version": 29,
+  "version": 30,
   "crs": "EPSG:4326",
   "projectionNote": "Use MULA-MUTHA-3D lonLatToLocal + terrainHeightAt. Do not use Leaflet coords as Three.js.",
   "layers": [
@@ -36,13 +36,13 @@
       "type": "groundOverlay",
       "crs": "EPSG:4326",
       "bounds": {
-        "north": 18.54727939,
-        "south": 18.5207626,
-        "east": 73.99343968,
-        "west": 73.85496516
+        "north": 18.54728881,
+        "south": 18.52075843,
+        "east": 73.99345078,
+        "west": 73.85496091
       },
-      "overlay": "/data/hydrology/bank_erosion/overlay.png",
-      "legend": "/data/hydrology/bank_erosion/legend.png?v=16",
+      "overlay": "/data/hydrology/bank_erosion/overlay.png?v=30",
+      "legend": "/data/hydrology/bank_erosion/legend.png?v=30",
       "meta": "/data/hydrology/bank_erosion/meta.json",
       "source": "src/jalnetra kml/bank_erosion_hotspots_2016_2026.kml",
       "opacity": 1,
@@ -50,41 +50,41 @@
       "liftM": 1.6,
       "renderType": "terrainDrapedTexture",
       "legendTitle": "Bank erosion hotspots",
-      "legendSubtitle": "2016–2026 · 2026-11-11 · class · %",
+      "legendSubtitle": "2016–2026 · through 20 Aug 2026 · class · %",
       "legendClasses": [
         {
           "id": "none",
-          "label": "No erosion",
+          "label": "No / Very Low Erosion",
           "color": "#90EE90",
-          "pct": "83.1%",
+          "pct": "99.6%",
           "unit": "class · %"
         },
         {
           "id": "low",
           "label": "Low erosion",
           "color": "#FFFF00",
-          "pct": "15.5%",
+          "pct": "0.4%",
           "unit": "class · %"
         },
         {
           "id": "moderate",
           "label": "Moderate erosion",
           "color": "#FFA500",
-          "pct": "1.4%",
+          "pct": "0.0%",
           "unit": "class · %"
         },
         {
           "id": "high",
           "label": "High erosion",
           "color": "#FF0000",
-          "pct": "0%",
+          "pct": "0.0%",
           "unit": "class · %"
         },
         {
           "id": "very_high",
           "label": "Very high erosion",
-          "color": "#8B0000",
-          "pct": "0%",
+          "color": "#800000",
+          "pct": "0.0%",
           "unit": "class · %"
         }
       ],

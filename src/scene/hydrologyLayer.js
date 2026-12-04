@@ -46,7 +46,7 @@ import {
 } from "../data/siltPeriods.generated.js";
 
 const CONFIG_URL = "/data/hydrology/hydrologyConfig.json";
-const CONFIG_VERSION = 29;
+const CONFIG_VERSION = 30;
 
 /** Shared LatLonBox from JalNetra WQ / pollution GroundOverlays (2026-11-11). */
 const JALNETRA_WQ_BOUNDS = {
@@ -382,8 +382,13 @@ const BUILTIN_LAYER_DEFS = {
     available: true,
     type: "groundOverlay",
     crs: "EPSG:4326",
-    bounds: { ...JALNETRA_WQ_BOUNDS },
-    overlay: "/data/hydrology/bank_erosion/overlay.png",
+    bounds: {
+      north: 18.54728881,
+      south: 18.52075843,
+      east: 73.99345078,
+      west: 73.85496091,
+    },
+    overlay: "/data/hydrology/bank_erosion/overlay.png?v=30",
     legend: bankErosionLegendUrl,
     meta: "/data/hydrology/bank_erosion/meta.json",
     source: "src/jalnetra kml/bank_erosion_hotspots_2016_2026.kml",
@@ -394,7 +399,7 @@ const BUILTIN_LAYER_DEFS = {
     flipV: true,
     renderType: "terrainDrapedTexture",
     legendTitle: "Bank erosion hotspots",
-    legendSubtitle: "Class · coverage % · Mandovi RiverEye units",
+    legendSubtitle: "2016–2026 · through 20 Aug 2026 · class · %",
     unit: unitFor("bank_erosion") || "class · %",
     legendClasses: [
       { id: "none", label: "No / Very Low Erosion", color: "#90EE90", range: "0" },
