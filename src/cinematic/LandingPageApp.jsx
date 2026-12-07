@@ -60,6 +60,109 @@ function storyFromStages(stages = [], buildMsg = "") {
   return { kind: "scene", title: "Digital twin assembling", line: msg || "Geographic scene coming into focus" };
 }
 
+/** Every RIVER.EYE module, in the order the left-side ticker introduces them. */
+const RIVEREYE_MODULES = [
+  "Climate", "AQI", "Land Cover", "Vegetation", "Bathymetry", "Streams BOD / COD", "Nitrogen", "Chlorophyll",
+  "Rain Simulation", "Silt", "Bank Erosion", "Eutrophication", "Fish Locations", "Digital Twin", "Garbage Locations",
+  "Pollution Hotspot", "Lithology", "Flood Simulation", "Salinity", "TSS", "Coliform", "Foaming",
+];
+/**
+ * Film cues on the stored video's source timeline (seconds). The film plays 16–19 s at 2× (≈1 s of
+ * wall time per cue there), so the underwater cues are placed with that in mind. The tail is split
+ * across the flood scene and the title card so no name holds for several seconds.
+ */
+const FILM_MODULE_CUES = [
+  [0, "Climate"], [1.5, "AQI"], [3, "Land Cover"], [4.5, "Vegetation"], [6, "Bathymetry"],
+  [7.6, "Streams BOD / COD"], [9.2, "Nitrogen"], [10.8, "Chlorophyll"], [12.5, "Rain Simulation"],
+  [13.7, "Silt"], [14.7, "Bank Erosion"], [15.6, "Eutrophication"], [17.2, "Fish Locations"],
+  [19, "Digital Twin"], [20, "Garbage Locations"], [21, "Pollution Hotspot"], [22, "Lithology"],
+  [23.35, "Flood Simulation"], [24.3, "Salinity"], [25.1, "TSS"],
+];
+/** After the film: the remaining modules, then the full list on a loop until loading ends. */
+const LOADING_MODULE_SEQUENCE = ["Coliform", "Foaming", ...RIVEREYE_MODULES];
+const LOADING_MODULE_MS = 1700;
+/** Keep in sync with the 24-slot keyframes in cinematic-hud.css (.module-ticker__slide). */
+const LOADING_CYCLE_SLOTS = 24;
+
+/** Left-centre module ticker: one name at a time, from the first film frame until loading ends. */
+function ModuleTicker({ videoRef, ended }) {
+  const [view, setView] = useState({ cur: FILM_MODULE_CUES[0][1], prev: null, key: 0 });
+  const show = (name) =>
+    setView((v) => (v.cur === name ? v : { cur: name, prev: v.cur, key: v.key + 1 }));
+
+  useEffect(() => {
+    if (ended) return undefined; // loading phase is pure CSS (below): it keeps moving while the scene builds
+    let raf = 0;
+    const tick = () => {
+      const t = videoRef.current?.currentTime ?? 0;
+      let name = FILM_MODULE_CUES[0][1];
+      for (const [start, cue] of FILM_MODULE_CUES) if (t >= start) name = cue;
+      show(name);
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, [ended]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const index = RIVEREYE_MODULES.indexOf(view.cur);
+  if (ended) {
+    // Every name is pre-rendered and shown in turn by a CSS animation (compositor-driven), so it never
+    // freezes while the main thread is busy building the 3D scene.
+    return (
+      <div className="module-ticker is-cycle" aria-hidden="true" style={{ "--dur": `${LOADING_CYCLE_SLOTS * LOADING_MODULE_MS}ms`, "--slot": `${LOADING_MODULE_MS}ms` }}>
+        <i className="module-ticker__scan" />
+        <span className="module-ticker__kicker">RIVER.EYE · Intelligence modules</span>
+        <div className="module-ticker__cycle">
+          <i className="module-ticker__bar" />
+          {LOADING_MODULE_SEQUENCE.map((name, k) => {
+            const idx = RIVEREYE_MODULES.indexOf(name);
+            return (
+              <div key={`${name}-${k}`} className="module-ticker__slide" style={{ "--k": k }}>
+                <span className="module-ticker__cname">{name}</span>
+                <span className="module-ticker__meta">
+                  <b>{String(idx + 1).padStart(2, "0")}</b><span>/ {RIVEREYE_MODULES.length}</span>
+                  <span className="module-ticker__dots">
+                    {RIVEREYE_MODULES.map((m, i) => (
+                      <i key={m} className={i === idx ? "is-on" : i < idx ? "is-past" : ""} />
+                    ))}
+                  </span>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="module-ticker" aria-live="polite">
+      <i className="module-ticker__scan" aria-hidden="true" />
+      <span className="module-ticker__kicker">RIVER.EYE · Intelligence modules</span>
+      <div className="module-ticker__stage">
+        <i className="module-ticker__bar" aria-hidden="true" />
+        {view.prev && (
+          <span key={`out-${view.key}`} className="module-ticker__name is-out" aria-hidden="true">{view.prev}</span>
+        )}
+        <span key={`in-${view.key}`} className="module-ticker__name is-in" aria-label={view.cur}>
+          {[...view.cur].map((ch, i) => (
+            <span key={i} className="module-ticker__ch" style={{ "--i": i }} aria-hidden="true">{ch === " " ? " " : ch}</span>
+          ))}
+        </span>
+        <i key={`life-${view.key}`} className="module-ticker__life" aria-hidden="true" />
+      </div>
+      <div className="module-ticker__meta" aria-hidden="true">
+        <b>{String(index + 1).padStart(2, "0")}</b>
+        <span>/ {RIVEREYE_MODULES.length}</span>
+        <div className="module-ticker__dots">
+          {RIVEREYE_MODULES.map((m, i) => (
+            <i key={m} className={i === index ? "is-on" : i < index ? "is-past" : ""} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function pickInitialMode() {
   const q = new URLSearchParams(window.location.search);
   if (q.has("capture") || q.has("live") || q.has("t")) return "live";
@@ -212,6 +315,7 @@ function VideoFilm({ onUnavailable }) {
         onError={onUnavailable}
       />
       <FloodSpillOverlay videoRef={videoRef} />
+      <ModuleTicker videoRef={videoRef} ended={ended} />
       {stalled && !ended && <div className="film-buffering" aria-hidden="true" />}
       <div className="film-quick-controls">
         <button type="button" onClick={() => window.__riverEye?.restart?.()} aria-label="Replay cinematic">↺ Replay</button>
